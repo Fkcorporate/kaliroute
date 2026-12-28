@@ -141,6 +141,13 @@ Pour l'avoir comme une application : ouvrez le site sur le téléphone, puis « 
 - Les couleurs sont regroupées en haut de `public/style.css`. Les animations d'écran sont dans `public/fluide.js` et s'arrêtent si le téléphone demande de réduire les animations.
 - Les véhicules et logements sont dessinés tant qu'aucune photo n'est ajoutée. Vos vraies photos les remplacent : Gérer, Flotte ou Résidences, puis la fiche.
 
+## Film d'accueil
+
+Le film fourni a été créé en 3D pour Kaliroute. La voiture vient du modèle « Car Concept » d'Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licence CC BY 4.0, modifié (peinture, logos retirés, scène). Cette licence oblige à garder le crédit en bas de l'accueil tant que ce film ou ses images sont utilisés. Le modèle n'est pas une voiture à louer : ne le présentez pas comme telle.
+
+- Pour mettre votre vidéo : console, Textes du site, Film d'accueil. MP4 H.264, 40 Mo au plus, 5 Mo conseillés.
+- La vidéo ne démarre pas si le téléphone économise les données, si la connexion est lente (3G ou moins) ou si les animations sont réduites : l'image fixe s'affiche, avec un bouton de lecture. Safari et Firefox n'indiquent pas la vitesse de connexion : la vidéo y démarre toujours, sauf animations réduites.
+
 ## Avant d'ouvrir au public
 
 - Conditions de location, suivi GPS des clients et conservation des permis : avis d'un juriste, et formalités auprès de l'ARTCI pour les données personnelles.

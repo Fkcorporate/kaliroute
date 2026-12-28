@@ -103,7 +103,7 @@ function render() {
   if (S.view === 'offre') { const k = S.arg; S.view = 'accueil'; S.arg = ''; setTimeout(() => openOffer(k)); }
   let v = V[S.view] ? S.view : 'accueil'; if (v.startsWith('g-') && !staff()) v = 'compte'; if (v === 'proprietaire' && !owner()) v = 'compte'; if (v === 'accueil' && !cars() && mod('homes')) v = 'residences'; S.view = v;
   const fresh = S.key !== v + S.arg; if (fresh) { S.key = v + S.arg; S.step = 1; } S.shown = v + '|' + S.arg; const m = mob(), old = $('#bas .go b'), was = old && old.textContent;
-  document.body.classList.toggle('m', m); document.body.classList.toggle('h0', m && v === 'accueil'); document.body.classList.toggle('d', DEMO);
+  document.body.classList.toggle('m', m); document.body.classList.toggle('h0', m && v === 'accueil'); document.body.classList.remove('cin0'); document.body.classList.toggle('d', DEMO);
   let bar = m ? mNav() : ''; const page = (m && MV[v] || V[v])(); paint($('#app'), !m && v.startsWith('g-') ? `<div class="adm">${sideNav()}<div class="cont">${page}</div></div>` : page, fresh, n => { if (m) bar = mSteps(n) || bar; }); paint($('#top'), m ? mTop() : header()); paint($('#bas'), bar); paint($('#foot'), footer());
   const now = $('#bas .go b'); if (was && now && !fresh && was !== now.textContent) rollTo(now, was, now.textContent); document.title = S.st.settings.company;
   const nt = $('.tabs'); if (nt) { nt.scrollLeft = sx; const c = $('[aria-current]', nt); if (c && (c.offsetLeft + c.offsetWidth > nt.scrollLeft + nt.clientWidth || c.offsetLeft < nt.scrollLeft)) nt.scrollLeft = c.offsetLeft - 40; }
