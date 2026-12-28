@@ -26,7 +26,7 @@ let TR = null, late = null;
 document.addEventListener('pointerdown', () => { late = TR; if (TR) TR.skipTransition(); }, true);
 document.addEventListener('click', e => { const t = late; late = null; if (!t || e.target !== document.documentElement) return; t.finished.catch(() => { }).finally(() => { const el = document.elementFromPoint(e.clientX, e.clientY), k = el && el.closest('button,a,label,input,select,textarea,[data-a]'); if (!k) return; if (k.matches('input,select,textarea')) k.focus(); k.click(); }); }, true);
 const star = el => { if (el) { document.querySelectorAll('[data-vt]').forEach(e => { e.style.viewTransitionName = ''; delete e.dataset.vt; }); el.style.viewTransitionName = 'vedette'; el.dataset.vt = 1; } };
-const DEPTH = { accueil: 0, catalogue: 1, residences: 1, reserver: 2, sejour: 2 }, depth = v => DEPTH[v] ?? 0;
+const DEPTH = { marche: 0, accueil: .5, catalogue: 1, residences: 1, reserver: 2, sejour: 2 }, depth = v => DEPTH[v] ?? 0;
 
 /* Le prix défile jusqu'à sa nouvelle valeur. */
 function rollTo(el, from, to) {

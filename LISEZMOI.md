@@ -1,4 +1,4 @@
-# Application de location de véhicules, version 2
+# Application de location de véhicules, version 3
 
 Aucune bibliothèque à installer : il faut seulement Node.js 20 ou plus.
 
@@ -16,7 +16,17 @@ En démonstration, le mot de passe provisoire de `admin@exemple.com` s'affiche d
 ## Deux façons de l'utiliser
 
 - **Une seule agence** : ne définissez pas `MULTI`. Vos données de la version 1 sont reprises telles quelles.
-- **Plateforme** : `MULTI=1`. L'accueil présente votre offre et inscrit les loueurs. Chacun a son adresse `/l/son-nom/`, ses données dans un dossier à part, ses clés et son argent. Votre console est sur `/console`.
+- **Place de marché** : `MULTI=1`. L'accueil `/` montre aux particuliers les voitures et résidences de tous les pros. Les pros s'inscrivent sur `/pro` ; chacun a son adresse `/l/son-nom/`, ses données dans un dossier à part, ses clés et son argent. Votre console est sur `/console`.
+
+Un particulier a un seul compte, valable chez tous les pros. Un pro ne reçoit sa fiche qu'au moment d'une réservation chez lui. Il paie le pro directement : l'argent des locations ne passe pas par vous.
+
+**Qui paie, et quand** (console, Modèle et tarifs) :
+- *Tout gratuit*, réglage de départ : aucune limite, aucun paiement demandé.
+- *Abonnement* : chaque pro choisit une formule. À l'activation, les pros déjà inscrits gardent un délai gratuit, 30 jours par défaut.
+- *Commission* : un pourcentage des réservations faites depuis votre accueil, calculé une fois la location terminée, hors taxe de nuitée, caution, retards et dommages. Le taux est celui du jour de la réservation. Le pro la règle ensuite ; elle n'est pas prélevée automatiquement.
+- *Les deux*.
+
+Un nouveau pro attend votre validation avant que ses annonces paraissent. Les véhicules d'exemple de son espace ne sont jamais publiés.
 
 Après l'échéance, 7 jours de grâce, puis les nouvelles réservations sont bloquées ; les données restent lisibles. Les prix des formules sont des exemples à changer.
 
@@ -25,15 +35,37 @@ Après l'échéance, 7 jours de grâce, puis les nouvelles réservations sont bl
 Adresse : `/console`, avec `SUPER_EMAIL` et `SUPER_PASSWORD`. Ce compte est le titulaire ; son mot de passe se change sur l'hébergeur.
 
 - **Tableau de bord** : revenus, clients à relancer, et la liste des points à régler avant d'ouvrir au public.
-- **Clients** : fiche, formule, remise, jours offerts, paiements, notes privées, suspension, archivage. La suppression définitive demande d'archiver puis de recopier l'adresse du client.
+- **Pros** : validation, fiche, formule, remise, jours offerts, paiements, notes privées, suspension, archivage. La suppression définitive demande d'archiver puis de recopier l'adresse du client.
 - **Paiements** : trois façons de recevoir l'argent. Vous le notez ; le client le déclare dans son espace et vous vérifiez ; ou il paie en ligne si vous renseignez `PLATFORM_CINETPAY_API_KEY` et `PLATFORM_CINETPAY_SITE_ID` (testé avec un simulateur, faites un vrai petit paiement).
-- **Formules** : prix, limites (véhicules, résidences, comptes d'équipe) et fonctions incluses. Les véhicules et résidences d'exemple ne comptent pas. La facture FNE reste dans toutes les formules.
-- **Ma page** : textes, contact, points forts, questions, textes légaux, inscriptions ouvertes ou fermées. C'est l'accueil public du site.
+- **Modèle et tarifs** : gratuit, abonnement ou commission, puis formules : prix, limites (véhicules, résidences, comptes d'équipe) et fonctions incluses. Les véhicules et résidences d'exemple ne comptent pas. La facture FNE reste dans toutes les formules.
+- **Annonces** : toutes les annonces des pros ; vous pouvez en retirer une avec une raison, que le pro voit.
+- **Particuliers** : comptes inscrits, blocage.
+- **Textes du site** : accueil des particuliers, page des pros, contact, points forts, questions, textes légaux, inscriptions ouvertes ou fermées.
 - **Équipe et profils** : Gestionnaire, Comptable, Assistance, Éditeur de la page, Associé, ou sur mesure. Les droits sont contrôlés par le serveur. Couper un accès ferme ses sessions tout de suite.
 - **Assistance** : entrer dans l'espace d'un client dure une heure, s'inscrit dans son journal, et ne permet ni les mots de passe, ni les clés, ni l'équipe, ni les versements. Le client peut refuser dans Mon abonnement.
 - **Sauvegarde** : un fichier avec toutes les données, sans mots de passe, clés ni photos. Il sert d'archive ; il n'y a pas de bouton pour le recharger. Pour une restauration complète, activez les instantanés du disque chez l'hébergeur.
 
-L'application n'envoie pas d'e-mail : un mot de passe oublié se remplace depuis la fiche du client.
+## E-mails
+
+1. Créez un compte Brevo, ajoutez votre adresse d'expéditeur (Senders) et validez-la. Avec votre propre nom de domaine, authentifiez-le aussi : sinon beaucoup de messages finissent en indésirables.
+2. Créez une clé API (SMTP & API, API keys), pas une clé SMTP.
+3. Chez l'hébergeur : `BREVO_API_KEY` et `MAIL_FROM` (l'adresse validée).
+4. Console, Journal, « M'envoyer un e-mail d'essai ».
+
+Partent alors tout seuls : nouvelle réservation, acompte déclaré, confirmation, annulation, expiration, message (un toutes les 10 minutes au plus par dossier), validation d'un pro, badge, annonce retirée ou signalée, mot de passe oublié. Sans clé, l'application marche mais rien ne part. Les messages en attente au moment d'un redémarrage sont perdus.
+
+## Confiance
+
+- **Badge « Vérifié ».** Le pro envoie ses pièces dans Mes annonces. Elles sont chiffrées avec `SECRET_KEY`, visibles seulement des profils qui gèrent les pros, et chaque lecture est notée au journal. Effacez-les quand vous n'en avez plus besoin. Le badge dit aux clients que vous avez vraiment contrôlé.
+- **Dossier conducteur.** Avant de conduire lui-même, le client envoie son permis (recto, verso) et une pièce d'identité au loueur chez qui il réserve. Les images sont chiffrées avec `SECRET_KEY` ; seuls ce loueur, son équipe et le client les voient, pas l'assistance. À la remise des clés, le loueur compare la personne et ses originaux, puis coche la case : sans elle, pas de départ (réglage du loueur).
+- **Alertes.** Permis expiré, permis qui expire pendant la location, même numéro sur plusieurs comptes.
+- **Effacement.** Les images s'effacent 30 jours après la dernière location (7 à 365 jours, réglage du loueur). Elles restent tant qu'une location est en cours ou à venir, qu'une somme ou une caution n'est pas réglée, qu'un incident est ouvert, ou que le loueur les garde pour un litige. Le numéro du permis reste au dossier. Les copies faites par l'hébergeur (instantanés du disque) suivent leur propre durée.
+- **Visage et contrôle automatique des pièces.** Non inclus : la biométrie demande une autorisation préalable de l'ARTCI.
+- **Signalements.** Un particulier peut signaler une annonce ; vous la retirez ou classez le signalement dans Annonces.
+
+## Google et partage
+
+Chaque annonce en ligne a sa page (`/annonce/...`), avec photo et prix quand on la partage. Chaque ville a la sienne (`/voitures/abidjan`, `/residences/assinie`). Après la mise en ligne, déclarez `https://votre-adresse/sitemap.xml` dans Google Search Console. L'apparition dans Google prend du temps et n'est pas garantie.
 
 ## Mettre en ligne sur Render
 

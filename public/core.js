@@ -140,6 +140,7 @@
     }
     for (const i of db.incidents) if (i.status === 'open') A(3, `Incident ouvert : ${i.text.slice(0, 60)}`, 'b:' + i.bookingId);
     for (const u of db.users) if (u.role === 'client' && u.lic && u.lic.status === 'sent') A(1, `Permis à vérifier : ${u.name}`, 'u:' + u.id);
+    for (const L of sameLic(db)) A(2, `Même numéro de permis sur plusieurs comptes : ${L.map(u => u.name).join(', ')}`, 'u:' + L[L.length - 1].id);
     for (const v of db.vehicles) if (v.active) {
       const n = `${v.brand} ${v.model} ${v.plate}`;
       for (const k in DOCS) { const d = v.docs[k]; if (!d) continue; const left = Math.round((t(d) - t(today)) / D); if (left < 0) A(3, `${DOCS[k]} expirée : ${n}`, 'v:' + v.id); else if (left <= 30) A(1, `${DOCS[k]} expire dans ${left} j : ${n}`, 'v:' + v.id); }
@@ -181,8 +182,15 @@
   }
 
   /* ---------- Ce que chaque personne a le droit de voir ---------- */
-  const PUB = ['id', 'brand', 'model', 'year', 'cat', 'body', 'color', 'seats', 'doors', 'gear', 'fuel', 'bags', 'price', 'deposit', 'kmDay', 'kmPrice', 'agency', 'photo', 'features', 'driverOnly', 'minAge', 'active'];
+  const PUB = ['id', 'brand', 'model', 'year', 'cat', 'body', 'color', 'seats', 'doors', 'gear', 'fuel', 'bags', 'price', 'deposit', 'kmDay', 'kmPrice', 'agency', 'photo', 'photos', 'features', 'driverOnly', 'minAge', 'active'];
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => k in o).map(k => [k, o[k]]));
+  const IDKIND = { cni: 'Carte nationale d’identité', passport: 'Passeport', sejour: 'Titre de séjour ou carte consulaire' };
+  const licKey = l => l && l.num ? l.num.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  function sameLic(db) { const m = {}; for (const u of db.users) { const k = u.role === 'client' && licKey(u.lic); if (k && k.length > 4) (m[k] = m[k] || []).push(u); } return Object.values(m).filter(L => L.length > 1); }
+  /* Pièces d'identité : effacées un certain temps après la dernière location, sauf litige ou location à venir. Renvoie les fichiers à supprimer. */
+  function idKeep(db, u) { const L = [...db.bookings, ...db.stays].filter(b => b.userId === u.id); if (u.idHold) return u.idHold; if (L.some(b => LIVE.includes(b.status))) return 'Location en cours ou à venir'; if (L.some(b => b.status === 'done' && balance(b) > 0)) return 'Somme encore due'; if (L.some(b => b.status === 'done' && b.dep.status === 'held')) return 'Caution non réglée'; if (db.incidents.some(i => i.status === 'open' && L.some(b => b.id === i.bookingId))) return 'Incident ouvert'; return ''; }
+  function idEnd(db, u) { const L = [...db.bookings, ...db.stays].filter(b => b.userId === u.id && b.status === 'done'), last = L.reduce((a, b) => { const e = (b.homeId ? b.out : b.in) ? (b.homeId ? b.out : b.in).at : b.to; return e > a ? e : a; }, u.lic.at || ''); return last ? day(iso(t(last) + db.settings.idDays * D)) : ''; }
+  function purgeIds(db, now) { const out = []; for (const u of db.users) { const l = u.lic; if (u.role !== 'client' || !l || !(l.photo || l.back || l.idPhoto) || idKeep(db, u)) continue; const e = idEnd(db, u); if (!e || day(now) <= e) continue; for (const k of ['photo', 'back', 'idPhoto']) { if (l[k]) out.push(l[k]); l[k] = ''; } l.status = 'gone'; l.gone = day(now); db.log.push({ at: now, who: 'Système', text: `Pièces d’identité effacées : ${u.name}` }); } return out; }
   const pubUser = u => { const { pass, ...r } = u; return r; };
   function view(db, me, now) {
     const staff = isStaff(me);
@@ -227,7 +235,7 @@
       if (!str(x.brand) || !str(x.model) || !str(x.plate)) fail('Marque, modèle et immatriculation sont obligatoires.');
       if (db.vehicles.some(v => v.id !== x.id && v.plate.toUpperCase() === str(x.plate).toUpperCase())) fail('Cette immatriculation existe déjà.');
       const docs = {}; for (const k in DOCS) docs[k] = isD(x.docs && x.docs[k]) ? x.docs[k] : '';
-      return { brand: str(x.brand, 40), model: str(x.model, 40), plate: str(x.plate, 20), year: int(x.year, 1980, 2100), cat: x.cat, body: x.body, color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#d8d8dc', seats: int(x.seats, 1, 60), doors: int(x.doors, 1, 8), gear: x.gear === 'auto' ? 'auto' : 'manuelle', fuel: str(x.fuel, 20), bags: int(x.bags, 0, 60), price: int(x.price), deposit: int(x.deposit), kmDay: int(x.kmDay), kmPrice: int(x.kmPrice), agency: x.agency, photo: isImg(x.photo) ? x.photo : '', features: (Array.isArray(x.features) ? x.features : str(x.features).split(',')).map(f => str(f, 40)).filter(Boolean).slice(0, 12), driverOnly: !!x.driverOnly, minAge: int(x.minAge, 18, 40), active: !!x.active, ownerId: (db.users.find(u => u.id === x.ownerId && u.role === 'owner') || {}).id || '', ownerPct: int(x.ownerPct || 0, 0, 100), km: int(x.km), oil: int(x.oil), cost: int(x.cost || 0), docs };
+      return { brand: str(x.brand, 40), model: str(x.model, 40), plate: str(x.plate, 20), year: int(x.year, 1980, 2100), cat: x.cat, body: x.body, color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#d8d8dc', seats: int(x.seats, 1, 60), doors: int(x.doors, 1, 8), gear: x.gear === 'auto' ? 'auto' : 'manuelle', fuel: str(x.fuel, 20), bags: int(x.bags, 0, 60), price: int(x.price), deposit: int(x.deposit), kmDay: int(x.kmDay), kmPrice: int(x.kmPrice), agency: x.agency, photos: (Array.isArray(x.photos) ? x.photos : isImg(x.photo) ? [x.photo] : []).filter(isImg).slice(0, 8), features: (Array.isArray(x.features) ? x.features : str(x.features).split(',')).map(f => str(f, 40)).filter(Boolean).slice(0, 12), driverOnly: !!x.driverOnly, minAge: int(x.minAge, 18, 40), active: !!x.active, ownerId: (db.users.find(u => u.id === x.ownerId && u.role === 'owner') || {}).id || '', ownerPct: int(x.ownerPct || 0, 0, 100), km: int(x.km), oil: int(x.oil), cost: int(x.cost || 0), docs };
     },
     agencies: x => { if (!str(x.name)) fail('Nom obligatoire.'); return { name: str(x.name, 60), address: str(x.address, 120), phone: str(x.phone, 30), hours: str(x.hours, 80), lat: num(x.lat || 0, -90, 90), lng: num(x.lng || 0, -180, 180) }; },
     options: x => { if (!str(x.name)) fail('Nom obligatoire.'); return { name: str(x.name, 60), price: int(x.price), per: x.per === 'day' ? 'day' : 'rent' }; },
@@ -252,6 +260,7 @@
     const log = (text) => { db.log.push({ at: now, who: me ? me.name : 'Système', text }); if (db.log.length > 2000) db.log.splice(0, 500); };
     const need = (ok, m) => { if (!ok) fail(m || 'Action non autorisée.'); };
     const img = x => { if (!isImg(x)) fail('Image invalide.'); if (x.length > 1500000) fail('Image trop lourde.'); return x.startsWith('data:') && ctx.file ? ctx.file(x) : x; };
+    const vault = x => { if (typeof x !== 'string' || !x.startsWith('data:') || !isImg(x)) fail('Image invalide.'); if (x.length > 1500000) fail('Image trop lourde.'); return ctx.vault ? ctx.vault(x) : img(x); };      // pièces d'identité : rangées à part
     const imgs = a => (Array.isArray(a) ? a : []).slice(0, 12).map(img);
     const find = i => by(db.bookings, i) || by(db.stays, i), CAR = ['extend', 'extendOk', 'driver', 'swap', 'out', 'in', 'incident', 'review'];
     const bk = () => { const b = CAR.includes(action) ? by(db.bookings, p.id) : find(p.id); need(me && b && (staff || b.userId === me.id), 'Réservation introuvable.'); return b; };
@@ -323,7 +332,7 @@
       case 'review': { need(s.modules.reviews); const b = bk(); need(b.userId === me.id && b.status === 'done' && !b.reviewed, 'Cet avis n’est pas possible.'); db.reviews.push({ id: ctx.id(), vehicleId: b.vehicleId, bookingId: b.id, name: me.name.split(' ')[0], note: int(p.note, 1, 5), text: str(p.text, 600), at: now, visible: true }); b.reviewed = true; return; }
       case 'profile': {
         need(me); if ('name' in p) { need(str(p.name), 'Le nom est obligatoire.'); me.name = str(p.name, 80); me.phone = str(p.phone, 30); me.birth = isD(p.birth) ? p.birth : ''; }
-        if (p.lic) { need(str(p.lic.num) && isD(p.lic.exp), 'Indiquez le numéro et la date d’expiration du permis.'); need(p.lic.exp > day(now), 'Ce permis est expiré.'); me.lic = { num: str(p.lic.num, 40), exp: p.lic.exp, photo: p.lic.photo ? img(p.lic.photo) : (me.lic && me.lic.photo) || '', status: 'sent' }; }
+        if (p.lic) { need(str(p.lic.num) && isD(p.lic.exp), 'Indiquez le numéro et la date d’expiration du permis.'); need(p.lic.exp > day(now), 'Ce permis est expiré.'); const o = me.lic || {}, nx = {}; for (const k of ['photo', 'back', 'idPhoto']) nx[k] = p.lic[k] ? vault(p.lic[k]) : o[k] || ''; if (ctx.drop) for (const k in nx) if (o[k] && o[k] !== nx[k]) ctx.drop(o[k]); me.lic = { num: str(p.lic.num, 40), exp: p.lic.exp, ...nx, idKind: IDKIND[p.lic.idKind] ? p.lic.idKind : o.idKind || 'cni', status: 'sent', at: now }; }
         return;
       }
       case 'fav': { need(me); me.fav = me.fav || []; const i = me.fav.indexOf(p.id); if (i < 0) me.fav.push(str(p.id, 40)); else me.fav.splice(i, 1); return; }
@@ -341,9 +350,10 @@
         const b = sbk(), v = by(db.vehicles, b.vehicleId), u = by(db.users, b.userId); need(b.status === 'confirmed', 'La réservation doit être confirmée.');
         need(!db.bookings.some(x => x.vehicleId === v.id && x.status === 'ongoing'), 'Ce véhicule n’est pas encore rentré.');
         if (!b.quote.driver) need(!s.needLicence || (u.lic && u.lic.status === 'ok'), 'Vérifiez d’abord le permis du client (fiche client).');
+        if (!b.quote.driver && u.lic && u.lic.exp && u.lic.exp < day(b.to)) fail('Le permis du client expire avant la fin de la location.'); if (!b.quote.driver && s.needId) need(p.idok, 'Comparez la personne, le permis et la pièce d’identité, puis cochez la case.');
         need(b.sign, 'Le client doit d’abord signer le contrat.'); need(!b.quote.driver || b.driverId, 'Affectez d’abord un chauffeur.');
         const km = int(p.km); need(km >= v.km, `Le compteur ne peut pas être inférieur à ${v.km} km.`); need(!b.dep.amount || p.dep, 'Confirmez la réception de la caution.');
-        b.out = { at: now, km, fuel: int(p.fuel, 0, 8), marks: (p.marks || []).filter(z => ZONES.includes(z)), photos: imgs(p.photos), by: me.name }; odo(db, v, km, now, ctx.id(), me.name); v.km = km; b.status = 'ongoing'; if (b.dep.amount) b.dep.status = 'held'; log(`Départ ${b.ref}`); return;
+        b.out = { at: now, km, fuel: int(p.fuel, 0, 8), marks: (p.marks || []).filter(z => ZONES.includes(z)), photos: imgs(p.photos), by: me.name, idok: !b.quote.driver && !!p.idok }; odo(db, v, km, now, ctx.id(), me.name); v.km = km; b.status = 'ongoing'; if (b.dep.amount) b.dep.status = 'held'; log(`Départ ${b.ref}`); return;
       }
       case 'in': {
         const b = sbk(), v = by(db.vehicles, b.vehicleId), u = by(db.users, b.userId); need(b.status === 'ongoing', 'Ce véhicule n’est pas sorti.');
@@ -359,7 +369,8 @@
       case 'extra': { const b = sbk(); need(!['cancelled', 'expired'].includes(b.status)); need(str(p.label), 'Indiquez un libellé.'); b.extras.push({ label: str(p.label, 80), amount: Math.round(num(p.amount, -1e9)) }); if (b.fne) b.fneStale = true; log(`Frais ajoutés sur ${b.ref}`); return; }
       case 'incidentDone': { need(staff); const i = by(db.incidents, p.id); need(i); i.status = 'done'; i.answer = str(p.text); return; }
       case 'reviewShow': { need(staff); const r = by(db.reviews, p.id); need(r); r.visible = !r.visible; return; }
-      case 'lic': { need(staff); const u = by(db.users, p.id); need(u && u.lic); u.lic.status = p.ok ? 'ok' : 'refused'; log(`Permis ${p.ok ? 'validé' : 'refusé'} : ${u.name}`); return; }
+      case 'lic': { need(staff); const u = by(db.users, p.id); need(u && u.lic); need(!p.ok || u.lic.exp > day(now), 'Ce permis est expiré.'); u.lic.status = p.ok ? 'ok' : 'refused'; u.lic.why = p.ok ? '' : str(p.why, 200); u.lic.by = me.name; log(`Permis ${p.ok ? 'validé' : 'refusé'} : ${u.name}`); return; }
+      case 'idHold': { need(staff); const u = by(db.users, p.id); need(u && u.role === 'client'); u.idHold = p.on ? str(p.why, 200) || 'Litige' : ''; log(`Pièces de ${u.name} ${p.on ? 'conservées : ' + u.idHold : 'à nouveau effacées automatiquement'}`); return; }
       case 'block': { need(staff); const u = by(db.users, p.id); need(u && u.role === 'client'); u.blocked = !u.blocked; u.blockWhy = str(p.why); log(`${u.name} ${u.blocked ? 'bloqué' : 'débloqué'}`); return; }
       case 'client': { need(staff); need(str(p.name) && str(p.phone), 'Nom et téléphone obligatoires.'); const u = { id: ctx.id(), role: 'client', name: str(p.name, 80), phone: str(p.phone, 30), email: '', birth: isD(p.birth) ? p.birth : '', points: 0, at: now, lic: str(p.licNum) && isD(p.licExp) ? { num: str(p.licNum, 40), exp: p.licExp, photo: '', status: 'ok' } : null }; db.users.push(u); log(`Client ${u.name} créé`); return { id: u.id }; }
       case 'price': { need(admin); const v = by(db.vehicles, p.id); need(v); v.price = int(p.price, 1); log(`Tarif ${v.brand} ${v.model} : ${v.price}`); return; }
@@ -368,6 +379,7 @@
         need(staff); const c = p.col; need(Object.hasOwn(SAVE, c)); if (ADMIN_ONLY.includes(c)) need(admin, 'Réservé à l’administrateur.'); const old = p.item && by(db[c], p.item.id), x = SAVE[c]({ ...(p.item || {}) }, db);
         if (c === 'homes') { if (x.photos) x.photos = x.photos.map(img); if (old && !admin) { x.ownerId = old.ownerId; x.ownerPct = old.ownerPct; } }
         if (c === 'vehicles') {
+          x.photos = x.photos.map(img); x.photo = x.photos[0] || '';
           if (x.active && !(old && old.active) && ctx.limit && db.vehicles.filter(v => v.active).length >= ctx.limit) fail(`Votre formule est limitée à ${ctx.limit} véhicules actifs.`);
           if (old && x.km < old.km) need(admin, 'Seul l’administrateur peut baisser un kilométrage.'); if (old) odo(db, old, x.km, now, ctx.id(), me.name); if (old && !admin) { x.ownerId = old.ownerId; x.ownerPct = old.ownerPct; }
         }
@@ -383,8 +395,8 @@
       }
       case 'settings': {
         need(admin); const n = {}; for (const k of ['company', 'phone', 'whatsapp', 'address', 'rccm', 'payNumbers', 'ncc', 'fnePoint', 'fneEstab']) if (k in p) n[k] = str(p[k], 300); if ('terms' in p) n.terms = str(p.terms, 20000);
-        for (const k of ['weekendPct', 'driverDay', 'outsideDay', 'deliveryFee', 'onewayFee', 'transferFee', 'taxPct', 'downPct', 'bufferH', 'holdH', 'cancelFull', 'cancelHalf', 'fuelEighth', 'oilEvery', 'speedMax', 'pointsPer', 'pointValue', 'ghostKm', 'odoKm', 'fineFee', 'netShare', 'airportFee', 'packPct', 'homeLateFee']) if (k in p) n[k] = num(p[k], ['pointsPer', 'pointValue', 'oilEvery'].includes(k) ? 1 : 0);
-        if ('downPct' in n) num(n.downPct, 0, 100); if (p.modules) { n.modules = {}; for (const k in MODULES) n.modules[k] = !!p.modules[k]; } if ('needLicence' in p) n.needLicence = !!p.needLicence; if ('autoSend' in p) n.autoSend = !!p.autoSend; if ('taxGuest' in p) n.taxGuest = !!p.taxGuest; if ('packPct' in n) num(n.packPct, 0, 100); if ('homeTerms' in p) n.homeTerms = str(p.homeTerms, 20000);
+        for (const k of ['weekendPct', 'driverDay', 'outsideDay', 'deliveryFee', 'onewayFee', 'transferFee', 'taxPct', 'downPct', 'bufferH', 'holdH', 'cancelFull', 'cancelHalf', 'fuelEighth', 'oilEvery', 'speedMax', 'pointsPer', 'pointValue', 'ghostKm', 'odoKm', 'fineFee', 'netShare', 'airportFee', 'packPct', 'homeLateFee', 'idDays']) if (k in p) n[k] = num(p[k], ['pointsPer', 'pointValue', 'oilEvery'].includes(k) ? 1 : 0);
+        if ('downPct' in n) num(n.downPct, 0, 100); if (p.modules) { n.modules = {}; for (const k in MODULES) n.modules[k] = !!p.modules[k]; } if ('needLicence' in p) n.needLicence = !!p.needLicence; if ('needId' in p) n.needId = !!p.needId; if ('idDays' in n) int(n.idDays, 7, 365); if ('autoSend' in p) n.autoSend = !!p.autoSend; if ('taxGuest' in p) n.taxGuest = !!p.taxGuest; if ('packPct' in n) num(n.packPct, 0, 100); if ('homeTerms' in p) n.homeTerms = str(p.homeTerms, 20000);
         if (p.modules && !p.modules.cars && !p.modules.homes) fail('Gardez au moins une activité : véhicules ou résidences.'); if (['TVA', 'TVAB', 'TVAC', 'TVAD'].includes(p.fneTax)) n.fneTax = p.fneTax; if ('netShare' in n) num(n.netShare, 0, 100);
         if (p.trust1 !== undefined) n.trustTiers = [1, 2, 3].map(i => ({ n: int(p['trustN' + i], 1, 100), pct: num(p['trust' + i], 0, 90) })).sort((a, b) => a.n - b.n); Object.assign(s, n); log('Réglages modifiés'); return;
       }
@@ -465,7 +477,7 @@
       if (upto === 'pending') { b.status = 'pending'; b.payments.push({ id: id(), at: made, amount: b.quote.down, method: 'wave', ref: 'EXEMPLE-01', kind: 'loc', status: 'declared', by: u.name }); return b; }
       A('pay', { id: b.id, amount: upto === 'confirmed' ? b.quote.down : b.total, method: x.pay || 'wave', ref: 'EXEMPLE' }, made); b.sign = sig; b.signAt = made; if (b.quote.driver) b.driverId = x.d || 'd1';
       if (upto === 'confirmed') return b;
-      A('out', { id: b.id, km: v.km, fuel: 8, dep: true, marks: [] }, from); if (upto === 'ongoing') return b;
+      A('out', { idok: true, id: b.id, km: v.km, fuel: 8, dep: true, marks: [] }, from); if (upto === 'ongoing') return b;
       A('in', { id: b.id, km: v.km + daysOf(from, to) * (x.kmd || 130), fuel: x.fuel ?? 8, damages: [] }, to); const o = Math.max(0, balance(b)); if (o) A('pay', { id: b.id, amount: o, method: 'cash' }, to); if (b.dep.status === 'held' && !x.keep) A('dep', { id: b.id }, to); return b;
     };
     go('rav4', 'marc', -160, -154, 'done'); go('corolla', 'awa', -150, -146, 'done'); go('prado', 'fatou', -128, -122, 'done', { prot: 'confort' }); go('swift', 'jean', -120, -114, 'done'); go('hiace', 'nadia', -101, -97, 'done', { d: 'd2' });
@@ -492,9 +504,9 @@
   /* ---------- Reprise d'anciennes données ---------- */
   function migrate(db) {
     for (const k of ['fines', 'moves', 'ghosts', 'payouts', 'outbox', 'offers', 'done', 'homes', 'stays', 'cleans', 'homeOff', 'taxes']) db[k] = db[k] || []; for (const k of ['track', 'sent', 'chats']) db[k] = db[k] || {};
-    const s = db.settings, d = { ghostKm: 5, odoKm: 15, fineFee: 5000, netShare: 80, autoSend: true, ncc: '', fnePoint: '', fneEstab: '', fneTax: 'TVA', airportFee: 15000, packPct: 5, homeLateFee: 5000, taxGuest: false, homeTerms: HTERMS, trustTiers: [{ n: 1, pct: 10 }, { n: 3, pct: 30 }, { n: 6, pct: 50 }] };
+    const s = db.settings, d = { needId: true, idDays: 30, ghostKm: 5, odoKm: 15, fineFee: 5000, netShare: 80, autoSend: true, ncc: '', fnePoint: '', fneEstab: '', fneTax: 'TVA', airportFee: 15000, packPct: 5, homeLateFee: 5000, taxGuest: false, homeTerms: HTERMS, trustTiers: [{ n: 1, pct: 10 }, { n: 3, pct: 30 }, { n: 6, pct: 50 }] };
     for (const k in d) if (!(k in s)) s[k] = d[k]; for (const k in MODULES) if (!(k in s.modules)) s.modules[k] = !['homes', 'pack'].includes(k);
-    for (const v of db.vehicles) { if (!('ownerId' in v)) v.ownerId = ''; if (!('ownerPct' in v)) v.ownerPct = 0; } return db;
+    for (const v of db.vehicles) { if (!v.photos) v.photos = v.photo ? [v.photo] : []; if (!('ownerId' in v)) v.ownerId = ''; if (!('ownerPct' in v)) v.ownerPct = 0; } for (const u of db.users) if (u.lic && !u.lic.at) u.lic.at = nowIn(s.tz); return db;
   }
   const linked = db => Object.fromEntries(Object.entries(db.secrets || {}).filter(x => x[1]).map(x => [x[0], true]));
   const dfr = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4), fr = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ' ');
@@ -735,5 +747,5 @@
     remind(db, now, id);
   }
 
-  return { homeQuote, homeBusy, homeFree, taxOf, taxMonths, stayCosts, stayMore, settle, HTYPES, ZTAX, isStaff, trust, ownerReport, bookingShare, gpsPoint, seen, dist, understand, talk, remind, migrate, invoice, Reseau, linked, t, iso, day, isDT, isD, nowIn, daysOf, quote, busy, clash, isFree, due, paid, balance, refundRate, returnCosts, extendCost, occupancy, advise, view, act, confirmPayment, seed, sweep, H, D, STATUS, CATS, BODIES, DOCS, PAY, PROT, ZONES, MODULES, LIVE };
+  return { IDKIND, sameLic, licKey, idKeep, idEnd, purgeIds, homeQuote, homeBusy, homeFree, taxOf, taxMonths, stayCosts, stayMore, settle, HTYPES, ZTAX, isStaff, trust, ownerReport, bookingShare, gpsPoint, seen, dist, understand, talk, remind, migrate, invoice, Reseau, linked, t, iso, day, isDT, isD, nowIn, daysOf, quote, busy, clash, isFree, due, paid, balance, refundRate, returnCosts, extendCost, occupancy, advise, view, act, confirmPayment, seed, sweep, H, D, STATUS, CATS, BODIES, DOCS, PAY, PROT, ZONES, MODULES, LIVE };
 });

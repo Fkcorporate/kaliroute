@@ -19,3 +19,6 @@ services:
       # Facultatif : encaisser les abonnements en ligne sur votre propre compte CinetPay
       - { key: PLATFORM_CINETPAY_API_KEY, sync: false }
       - { key: PLATFORM_CINETPAY_SITE_ID, sync: false }
+      # E-mails : alertes de réservation et mots de passe oubliés (compte Brevo)
+      - { key: BREVO_API_KEY, sync: false }
+      - { key: MAIL_FROM, sync: false }
