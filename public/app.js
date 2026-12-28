@@ -12,7 +12,7 @@ const night = { get on() { return document.documentElement.classList.contains('n
 try { if (localStorage.getItem('mode') === 'nuit') night.set(true); } catch (e) { }
 
 /* ---------- Formats ---------- */
-const money = n => S.eur && S.st.settings.modules.euro ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Math.abs(n) < 6e4 ? 2 : 0 }).format(n / 655.957) : new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
+const money = n => S.eur && mod('euro') ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Math.abs(n) < 6e4 ? 2 : 0 }).format(n / 655.957) : new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
 const dt = (s, o) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', ...o }).format(C.t(s));
 const dShort = s => dt(s, { day: 'numeric', month: 'short' }), dLong = s => dt(s, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), dFull = s => s ? dt(s, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 const vname = v => esc(v.brand + ' ' + v.model), ag = id => esc((by(S.st.agencies, id) || {}).name);
@@ -22,7 +22,7 @@ const fld = (l, name, val = '', type = 'text', x = '') => `<label>${l}<input id=
 const pickr = (l, name, opts, val, x = '') => `<label>${l}<select id="i-${name}" name="${name}" ${x}>${sel(opts, val)}</select></label>`;
 const ck = (l, name, on, x = '', price = '') => `<label class="ck"><input id="i-${name}" name="${name}" type="checkbox"${on ? ' checked' : ''} ${x}>${l}${price ? `<b>${price}</b>` : ''}</label>`;
 const agOpts = () => S.st.agencies.map(a => [a.id, a.name]);
-const mod = k => S.st.settings.modules[k];
+const mod = k => S.st ? S.st.settings.modules[k] : k === 'euro';
 const adBar = (id, name) => S.st.market || DEMO ? `<p class="adbar" data-s="1">${DEMO || S.st.market.ver ? '<span class="ver">Loueur vérifié</span>' : ''}<button type="button" class="lnk" data-a="adShare" data-id="${esc(id)}" data-n="${esc(name)}">Partager</button><button type="button" class="lnk" data-a="adRep" data-id="${esc(id)}" data-n="${esc(name)}">Signaler</button></p>` : '';
 const cars = () => mod('cars'), staff = () => C.isStaff(S.st.me), owner = () => !!S.st.me && S.st.me.role === 'owner', admin = () => S.st.me && S.st.me.role === 'admin';
 const safeImg = s => /^(data:image\/(jpeg|png|webp);base64,|\/(files|pieces)\/)/.test(s || '') ? esc(s.replace(/^\//, '')) : '';

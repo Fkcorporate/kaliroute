@@ -146,7 +146,7 @@ Pour l'avoir comme une application : ouvrez le site sur le téléphone, puis « 
 Le film fourni a été créé en 3D pour Kaliroute. La voiture vient du modèle « Car Concept » d'Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licence CC BY 4.0, modifié (peinture, logos retirés, scène). Cette licence oblige à garder le crédit en bas de l'accueil tant que ce film ou ses images sont utilisés. Le modèle n'est pas une voiture à louer : ne le présentez pas comme telle.
 
 - Pour mettre votre vidéo : console, Textes du site, Film d'accueil. MP4 H.264, 40 Mo au plus, 5 Mo conseillés.
-- La vidéo ne démarre pas si le téléphone économise les données, si la connexion est lente (3G ou moins) ou si les animations sont réduites : l'image fixe s'affiche, avec un bouton de lecture. Safari et Firefox n'indiquent pas la vitesse de connexion : la vidéo y démarre toujours, sauf animations réduites.
+- La vidéo démarre seule, sans son. L'image fixe reste seulement si le téléphone économise les données, en 2G, ou si les animations sont réduites dans les réglages de l'appareil ; un bouton lance alors la lecture.
 
 ## Avant d'ouvrir au public
 
