@@ -1,0 +1,115 @@
+# Application de location de véhicules, version 2
+
+Aucune bibliothèque à installer : il faut seulement Node.js 20 ou plus.
+
+## Essayer sur votre Mac
+
+```
+cd location-vehicules
+npm run demo          une agence remplie d'exemples, http://localhost:3000
+npm run plateforme    plusieurs loueurs, http://localhost:3000 et http://localhost:3000/console
+npm test              vérifications
+```
+
+En démonstration, le mot de passe provisoire de `admin@exemple.com` s'affiche dans le Terminal au premier lancement. Pour la console locale : `vous@exemple.com` et `essai-local-1`.
+
+## Deux façons de l'utiliser
+
+- **Une seule agence** : ne définissez pas `MULTI`. Vos données de la version 1 sont reprises telles quelles.
+- **Plateforme** : `MULTI=1`. L'accueil présente votre offre et inscrit les loueurs. Chacun a son adresse `/l/son-nom/`, ses données dans un dossier à part, ses clés et son argent. Votre console est sur `/console`.
+
+Après l'échéance, 7 jours de grâce, puis les nouvelles réservations sont bloquées ; les données restent lisibles. Les prix des formules sont des exemples à changer.
+
+## Votre console
+
+Adresse : `/console`, avec `SUPER_EMAIL` et `SUPER_PASSWORD`. Ce compte est le titulaire ; son mot de passe se change sur l'hébergeur.
+
+- **Tableau de bord** : revenus, clients à relancer, et la liste des points à régler avant d'ouvrir au public.
+- **Clients** : fiche, formule, remise, jours offerts, paiements, notes privées, suspension, archivage. La suppression définitive demande d'archiver puis de recopier l'adresse du client.
+- **Paiements** : trois façons de recevoir l'argent. Vous le notez ; le client le déclare dans son espace et vous vérifiez ; ou il paie en ligne si vous renseignez `PLATFORM_CINETPAY_API_KEY` et `PLATFORM_CINETPAY_SITE_ID` (testé avec un simulateur, faites un vrai petit paiement).
+- **Formules** : prix, limites (véhicules, résidences, comptes d'équipe) et fonctions incluses. Les véhicules et résidences d'exemple ne comptent pas. La facture FNE reste dans toutes les formules.
+- **Ma page** : textes, contact, points forts, questions, textes légaux, inscriptions ouvertes ou fermées. C'est l'accueil public du site.
+- **Équipe et profils** : Gestionnaire, Comptable, Assistance, Éditeur de la page, Associé, ou sur mesure. Les droits sont contrôlés par le serveur. Couper un accès ferme ses sessions tout de suite.
+- **Assistance** : entrer dans l'espace d'un client dure une heure, s'inscrit dans son journal, et ne permet ni les mots de passe, ni les clés, ni l'équipe, ni les versements. Le client peut refuser dans Mon abonnement.
+- **Sauvegarde** : un fichier avec toutes les données, sans mots de passe, clés ni photos. Il sert d'archive ; il n'y a pas de bouton pour le recharger. Pour une restauration complète, activez les instantanés du disque chez l'hébergeur.
+
+L'application n'envoie pas d'e-mail : un mot de passe oublié se remplace depuis la fiche du client.
+
+## Mettre en ligne sur Render
+
+1. Déposez ce dossier dans un dépôt GitHub privé.
+2. Render : New, Blueprint, puis choisissez le dépôt.
+3. Renseignez `BASE_URL` (sans barre finale), `SUPER_EMAIL` et `SUPER_PASSWORD`.
+
+Le disque persistant est indispensable et demande une formule payante. Une seule instance du serveur à la fois.
+
+## Raccorder les services (Gérer, Réglages, Raccordements)
+
+**CinetPay.** Clé API et identifiant du site. L'argent arrive sur le compte du loueur.
+
+**Facture normalisée électronique (FNE).** Obligatoire en Côte d'Ivoire. Pour passer par un logiciel, l'entreprise demande l'accord de la DGI :
+1. Inscription sur la plateforme de test FNE et réglage de l'établissement et du point de vente.
+2. Dans l'application : clé de test et adresse de test, puis quelques factures et avoirs.
+3. Envoi des spécimens à support.fne@dgi.gouv.ci.
+4. Après validation, la DGI donne l'adresse de production et la clé.
+Seuls les domaines `dgi.gouv.ci` et l'adresse de test sont acceptés ; ajoutez-en avec `FNE_HOSTS` si la DGI vous en donne une autre. Les amendes refacturées et les dommages ne sont pas envoyés : demandez à votre comptable comment les traiter.
+
+**WhatsApp.** Il faut un compte WhatsApp Business (Meta), un numéro et un jeton permanent.
+- Webhook : `https://votre-adresse/webhook/whatsapp`, jeton de vérification `WA_VERIFY`, abonnement au champ `messages`. `WA_APP_SECRET` est le secret de l'application Meta.
+- Meta exige des modèles approuvés pour écrire en premier à un client. Créez-les en français, catégorie Utilitaire, avec ces variables :
+
+| Modèle | Variables dans l'ordre |
+|---|---|
+| `loc_depart` | nom, véhicule, date, agence, référence |
+| `loc_retour` | nom, véhicule, date, agence |
+| `loc_retard` | nom, véhicule, date prévue |
+| `loc_acompte` | nom, montant, véhicule, référence |
+| `loc_solde` | nom, montant, référence |
+| `sej_arrivee` | nom, résidence, date, quartier, référence |
+| `sej_depart` | nom, résidence, date |
+| `loc_mouvement` | nom du propriétaire, véhicule, kilomètres |
+
+Sans raccordement, les rappels se préparent seuls et partent d'un toucher depuis votre WhatsApp.
+
+**Messages vocaux.** Un service de transcription compatible (`TRANSCRIBE_URL`). Sans lui, le robot demande au client d'écrire.
+
+**Boîtiers GPS.** L'adresse et la clé de l'agence s'affichent dans Réglages. Le boîtier envoie :
+
+```
+{"cle":"…","plaque":"AB-123-CD","lat":5.32,"lng":-4.01,"vitesse":45}
+```
+
+## Règles à connaître
+
+- **Kilomètres sans contrat.** Deux contrôles : le GPS, et l'écart de compteur entre deux locations, qui marche sans boîtier. Un déplacement interne déclaré avant de partir ne déclenche rien. L'agence explique, le propriétaire accepte ou conteste. Une explication ne peut pas être effacée de sa vue.
+- **Part du propriétaire.** Calculée sur la location encaissée, hors chauffeur, options et livraison. Les dommages payés lui reviennent en totalité. La part est figée à la réservation.
+- **Confiance.** La caution baisse seulement, jamais elle n'augmente. Les notes restent dans chaque agence.
+- **Secours.** Un loueur active le réseau dans Réglages quand sa vraie flotte est saisie. Le client est transmis après accord du partenaire.
+- **Sans réseau.** Départ, retour, signature, amende, message et déplacement s'enregistrent sur l'appareil, qui doit avoir ouvert l'application en ligne au moins une fois. Ils partent au retour du réseau. Des données de clients restent donc sur cet appareil jusqu'à la déconnexion.
+
+## Résidences meublées
+
+Activez « Résidences meublées » dans Réglages, Fonctions actives. « Offre résidence et voiture » ajoute le pack. Pour une activité de résidences seule, désactivez « Location de véhicules ». Les cinq logements fournis sont des exemples à remplacer.
+
+- **Prix.** Nuit, semaine et mois. L'application retient le calcul le moins cher, et une nuit de plus ne coûte jamais moins.
+- **Adresse et accès.** Le site montre le quartier. L'adresse est donnée une fois le séjour confirmé, l'accès après l'acompte.
+- **Registre.** Le client remplit les fiches avant d'arriver. Les clés ne peuvent pas être remises sans registre complet, contrat signé, caution et ménage fini. Le propriétaire ne voit jamais ces identités. Vérifiez auprès des autorités le format et la durée de conservation attendus.
+- **Taxe communale de nuitée** (annexe fiscale 2026). 1 000 F dans les communes du district d'Abidjan et celles de plus de 20 000 habitants, 500 F dans les autres communes et à Yamoussoukro, 300 F hors commune. À déclarer et reverser au trésorier municipal au plus tard le 15 du mois suivant l'encaissement. L'application prépare le montant par commune ; le versement se fait à la main. La loi ne précise pas si la nuitée se compte par personne : le réglage permet les deux, demandez à la mairie. La taxe de développement touristique (TDT) n'est pas calculée : voyez-la avec votre comptable.
+- **Facture FNE.** La taxe de nuitée n'est pas envoyée comme un revenu. À valider avec votre comptable.
+- **Pack.** Un seul paiement est réparti entre le séjour et la voiture, et les confirme ensemble. Chacun garde son contrat et sa caution. Annuler l'un n'annule pas l'autre.
+
+## Sur téléphone
+
+Sous 720 pixels de large, l'application passe en version téléphone : menu en bas, réservation en trois étapes (Dates, Options, Vous), et pour l'agence une liste « À faire » dans l'ordre d'urgence. Les règles sont les mêmes que sur grand écran. L'affichage est clair au départ ; chacun peut choisir Sombre dans Compte, et son choix est gardé sur son appareil.
+Pour l'avoir comme une application : ouvrez le site sur le téléphone, puis « Ajouter à l'écran d'accueil ».
+
+## Apparence (version 2.3)
+
+- La police est fournie avec l'application (`police.woff2`, Hanken Grotesk, licence libre OFL) : rien n'est chargé depuis Google.
+- Les couleurs sont regroupées en haut de `public/style.css`. Les animations d'écran sont dans `public/fluide.js` et s'arrêtent si le téléphone demande de réduire les animations.
+- Les véhicules et logements sont dessinés tant qu'aucune photo n'est ajoutée. Vos vraies photos les remplacent : Gérer, Flotte ou Résidences, puis la fiche.
+
+## Avant d'ouvrir au public
+
+- Conditions de location, suivi GPS des clients et conservation des permis : avis d'un juriste, et formalités auprès de l'ARTCI pour les données personnelles.
+- Un vrai petit paiement CinetPay, une vraie facture de test FNE, un vrai message WhatsApp. Ces raccordements ont été testés avec des simulateurs.

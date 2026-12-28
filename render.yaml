@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: location-vehicules
+    runtime: node
+    plan: starter
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /sante
+    disk: { name: donnees, mountPath: /var/data, sizeGB: 1 }
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: DATA_DIR, value: /var/data }
+      - { key: SECRET_KEY, generateValue: true }
+      - { key: BASE_URL, sync: false }
+      # Mode plateforme (plusieurs loueurs). Mettez "0" pour une seule agence, puis remplissez ADMIN_EMAIL et ADMIN_PASSWORD.
+      - { key: MULTI, value: "1" }
+      - { key: SUPER_EMAIL, sync: false }
+      - { key: SUPER_PASSWORD, sync: false }
+      # Facultatif : encaisser les abonnements en ligne sur votre propre compte CinetPay
+      - { key: PLATFORM_CINETPAY_API_KEY, sync: false }
+      - { key: PLATFORM_CINETPAY_SITE_ID, sync: false }
