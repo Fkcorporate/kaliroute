@@ -1,6 +1,6 @@
 /* Espace client : état, routage, écrans publics. Les écrans du gérant sont dans gerant.js. */
 'use strict';
-const C = Core, $ = (s, r = document) => r.querySelector(s), DEMO = $('meta[name=mode]').content === 'demo';
+const C = Core, $ = (s, r = document) => r.querySelector(s), DEMO = $('meta[name=mode]').content === 'demo', OPEN = DEMO && /^\/demo\/?$/.test(location.pathname);      // OPEN : la démo ouverte à tous, à l'adresse /demo du site
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const by = (a, id) => (a || []).find(x => x.id === id);
 const S = { st: null, view: 'accueil', arg: '', eur: false, s: {}, f: { cat: '', gear: '', seats: 0, max: 0, sort: 'price', free: true }, q: { options: [], prot: 'base' }, who: {}, adv: { pax: 4, bags: 2, road: 'route', budget: 0 }, l: {}, ph: [] };
@@ -23,13 +23,13 @@ const pickr = (l, name, opts, val, x = '') => `<label>${l}<select id="i-${name}"
 const ck = (l, name, on, x = '', price = '') => `<label class="ck"><input id="i-${name}" name="${name}" type="checkbox"${on ? ' checked' : ''} ${x}>${l}${price ? `<b>${price}</b>` : ''}</label>`;
 const agOpts = () => S.st.agencies.map(a => [a.id, a.name]);
 const mod = k => S.st ? S.st.settings.modules[k] : k === 'euro';
-const adBar = (id, name) => S.st.market || DEMO ? `<p class="adbar" data-s="1">${DEMO || S.st.market.ver ? '<span class="ver">Loueur vérifié</span>' : ''}<button type="button" class="lnk" data-a="adShare" data-id="${esc(id)}" data-n="${esc(name)}">Partager</button><button type="button" class="lnk" data-a="adRep" data-id="${esc(id)}" data-n="${esc(name)}">Signaler</button></p>` : '';
+const adBar = (id, name) => S.st.market || DEMO ? `<p class="adbar" data-s="1">${(DEMO ? Local.row().ver === 'ok' : S.st.market.ver) ? '<span class="ver">Loueur vérifié</span>' : ''}<button type="button" class="lnk" data-a="adShare" data-id="${esc(id)}" data-n="${esc(name)}">Partager</button><button type="button" class="lnk" data-a="adRep" data-id="${esc(id)}" data-n="${esc(name)}">Signaler</button></p>` : '';
 const cars = () => mod('cars'), staff = () => C.isStaff(S.st.me), owner = () => !!S.st.me && S.st.me.role === 'owner', admin = () => S.st.me && S.st.me.role === 'admin';
 const safeImg = s => /^(data:image\/(jpeg|png|webp);base64,|\/(files|pieces)\/)/.test(s || '') ? esc(s.replace(/^\//, '')) : '';
 const photos = a => (a || []).length ? `<div class="ph">${a.map(p => `<img src="${safeImg(p)}" alt="Photo jointe">`).join('')}</div>` : '';
 
 /* ---------- Accès aux données : serveur, ou moteur local en démonstration ---------- */
-const KEY = 'location-demo-7', OFFOK = ['out', 'in', 'sign', 'message', 'note', 'incident', 'fine', 'move', 'guests', 'stayIn', 'stayOut', 'clean'];
+const KEY = 'location-demo-8', OFFOK = ['out', 'in', 'sign', 'message', 'note', 'incident', 'fine', 'move', 'guests', 'stayIn', 'stayOut', 'clean'];
 S.queue = []; S.bad = [];
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), x => x.toString(16).padStart(2, '0')).join('');
 /* Petit stockage sur l'appareil : dernier état connu et saisies faites sans réseau. */
@@ -39,21 +39,24 @@ const Idb = {
   async get(k) { try { const d = await this.open(); return await new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } catch (e) { return null; } }
 };
 const Local = {
-  db: null, other: null, plat: null, me: 'awa',
-  fresh() { this.db = C.seed(C.nowIn(), true); this.other = C.seed(C.nowIn(), false); Object.assign(this.other.settings, { company: 'Lagune Auto (exemple)', phone: '+225 05 00 00 05 59' }); for (const v of this.other.vehicles) { v.plate = v.plate.replace('EX-1', 'LG-1'); if (['picanto', 'hiace', 'master'].includes(v.id)) v.active = false; } this.plat = Plat.demo(C.nowIn()); this.other.homes = []; },
-  load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.db && d.day === C.nowIn().slice(0, 10)) Object.assign(this, { db: C.migrate(d.db), other: d.other, plat: d.plat, me: d.me }); } catch (e) { } if (!this.db) this.fresh(); },
-  keep() { try { localStorage.setItem(KEY, JSON.stringify({ db: this.db, other: this.other, plat: this.plat, me: this.me, day: C.nowIn().slice(0, 10) })); } catch (e) { } },
+  plat: null, me: 'awa',
+  dbs: {}, at: 'moi',                                                             // un espace par loueur d'exemple ; « at » : celui que l'on visite
+  get db() { return this.dbs[this.at] || null; }, set db(v) { this.dbs = { ...this.dbs, [this.at]: v }; },
+  enter(slug) { this.at = this.dbs[slug] ? slug : 'moi'; S.st = this.state(); },
+  fresh() { const n = C.nowIn(), moi = C.seed(n, true); this.at = 'moi'; this.dbs = { moi, ...Exemples.all(n, moi) }; this.plat = Plat.demo(n); },
+  load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.dbs && d.day === C.nowIn().slice(0, 10)) { for (const k in d.dbs) C.migrate(d.dbs[k]); Object.assign(this, { dbs: d.dbs, at: 'moi', plat: d.plat, me: d.me }); } } catch (e) { } if (!this.db) this.fresh(); },
+  keep() { try { localStorage.setItem(KEY, JSON.stringify({ dbs: this.dbs, plat: this.plat, me: this.me, day: C.nowIn().slice(0, 10) })); } catch (e) { } },
   user() { return by(this.db.users, this.me) || null; },
   state() { C.remind(this.db, C.nowIn(), newId); return { ...C.view(this.db, this.user(), C.nowIn()), multi: true, requests: this.plat.requests, ...this.abo(), auto: { wa: false, sms: false } }; },
-  row() { return this.plat.tenants.find(w => w.slug === 'moi'); },
+  row() { return this.plat.tenants.find(w => w.slug === this.at); },
   abo() { const w = this.row(), u = this.user(), n = C.nowIn(); if (!w) return { sub: { state: 'ok', plan: 'Aucune', limit: 0 } }; return { sub: Plat.sub(this.plat, w, n), news: Plat.newsOf(this.plat, n), ...(u && u.role === 'admin' ? { abo: { ...Plat.aboOf(this.plat, w, this.db, false, true), used: w.demo } } : {}) }; },
-  get: slug => slug === 'moi' ? Local.db : slug === 'lagune' ? Local.other : null,
+  get: slug => Local.dbs[slug] || null,
   run(action, p, at) {
     const now = C.nowIn(), N = ['moi', 'lagune'];
     if (['register', 'login', 'password', 'staff', 'resetPass', 'staffRemove', 'payOnline', 'secrets', 'fne', 'fneRefund', 'fneClear', 'subPay'].includes(action)) throw new Error('Cette fonction demande l’application installée sur un serveur.');
     if (action === 'logout') { this.me = null; this.keep(); return; }
     if (['subClaim', 'subHelp', 'adShow', 'exClean', 'mailOn', 'docAdd', 'docDel'].includes(action)) { const w = this.row(); if (action === 'exClean') throw new Error('Dans la démonstration, les exemples restent.'); if (action === 'subHelp') w.noHelp = !p.on; else if (action === 'adShow') w.noShow = !p.on; else if (action === 'mailOn') w.noMail = !p.on; else if (action === 'docAdd') { w.docs.push({ id: newId(), kind: p.kind, at: now, type: 'jpg' }); if (w.ver !== 'ok') w.ver = 'sent'; } else if (action === 'docDel') { w.docs = w.docs.filter(x => x.id !== p.id); if (!w.docs.length && w.ver === 'sent') w.ver = ''; } else Plat.claim(this.plat, w, p, this.user().name, now, newId, this.db); this.keep(); return; }
-    const save = { db: this.db, other: this.other, plat: this.plat }; Object.assign(this, structuredClone(save));
+    const save = { dbs: this.dbs, plat: this.plat }; Object.assign(this, structuredClone(save));
     try {
       const me = this.user(), r = action === 'netSearch' ? C.Reseau.search(N, this.get, 'moi', p.id, now) : action === 'netAsk' ? C.Reseau.ask(this.plat, N, this.get, 'moi', p.id, p.pick, now, newId()) : action === 'netReply' ? C.Reseau.reply(this.plat, this.get, 'lagune', p.id, p.ok, now, newId) : action === 'botTest' ? { text: C.talk(this.db, 'essai', p.text, now, newId, '') } : C.act(this.db, me, action, p, { now: at || now, id: newId, limit: 0 }); if (p && p.mk && me && me.role === 'client') for (const k of [r.id, r.car]) if (k) Plat.mark(this.plat, this.db, k); if (action === 'settings' && this.row()) Plat.fit(this.plat, this.row(), this.db);
       this.keep(); return r;
@@ -124,8 +127,8 @@ ${admin() && S.st.abo && !S.st.abo.ok ? `<div class="offl"><span>Votre compte es
 ${S.view.startsWith('g-') ? `<div class="tabs">${tabs().map(t => nb(...t)).join('')}</div>` : ''}`;
 }
 header.logo = `<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="#5a1743"/><circle cx="256" cy="250" r="130" fill="#ff5a3c"/><path d="M0 330h512v182H0z" fill="#24092a"/><path d="M236 330h40l70 182H166z" fill="#ffb59c"/></svg>`;
-header.demo = () => { const me = S.st && S.st.me, on = !["console", "vitrine"].includes(S.view); return `${DEMO ? `<div class="demo">Démonstration, données d’exemple. Voir en tant que <button data-a="as" data-id="awa" aria-pressed="${!!me && me.role === 'client' && on}">Particulier</button><button data-a="as" data-id="admin" aria-pressed="${!!staff() && on}">Pro</button><button data-a="as" data-id="didier" aria-pressed="${owner() && on}">Propriétaire</button><button data-a="as" data-id="console" aria-pressed="${!on}">Ma console</button>${staff() && on ? `<button data-a="cut" aria-pressed="${!!S.cut}">${S.cut ? 'Rétablir le réseau' : 'Couper le réseau'}</button>` : ''}<button data-a="reset">Remettre à zéro</button></div>` : ''}`; };
-header.mdemo = () => { const me = S.st && S.st.me, on = !["console", "vitrine"].includes(S.view); return DEMO ? `<div class="mdemo"><span class="seg">${[["awa", "Particulier", me && me.role === "client"], ["admin", "Pro", staff()], ["didier", "Propriétaire", owner()]].map(([k, l, x]) => `<button data-a="as" data-id="${k}" aria-pressed="${!!x && on}">${l}</button>`).join("")}<button data-a="as" data-id="console" aria-pressed="${!on}">Console</button></span></div>` : ""; };
+header.demo = () => { const me = S.st && S.st.me, on = !["console", "vitrine"].includes(S.view); return `${DEMO ? `<div class="demo">${OPEN ? '<b>Version démo</b> Annonces inventées, rien n’est réservé pour de vrai.' : 'Démonstration, données d’exemple.'} Voir en tant que <button data-a="as" data-id="awa" aria-pressed="${!!me && me.role === 'client' && on}">Particulier</button><button data-a="as" data-id="admin" aria-pressed="${!!staff() && on}">Pro</button><button data-a="as" data-id="didier" aria-pressed="${owner() && on}">Propriétaire</button>${OPEN ? '' : `<button data-a="as" data-id="console" aria-pressed="${!on}">Ma console</button>`}${staff() && on ? `<button data-a="cut" aria-pressed="${!!S.cut}">${S.cut ? 'Rétablir le réseau' : 'Couper le réseau'}</button>` : ''}<button data-a="reset">Remettre à zéro</button>${OPEN ? '<a class="lnk" href="/">Quitter la démo</a>' : ''}</div>` : ''}`; };
+header.mdemo = () => { const me = S.st && S.st.me, on = !["console", "vitrine"].includes(S.view); return DEMO ? `<div class="mdemo"><span class="seg">${[["awa", "Particulier", me && me.role === "client"], ["admin", "Pro", staff()], ["didier", "Propriétaire", owner()]].map(([k, l, x]) => `<button data-a="as" data-id="${k}" aria-pressed="${!!x && on}">${l}</button>`).join("")}${OPEN ? '' : `<button data-a="as" data-id="console" aria-pressed="${!on}">Console</button>`}</span></div>${OPEN ? '<p class="dmo"><span><b>Version démo</b>, annonces inventées</span><a class="lnk" href="/">Quitter</a></p>' : ''}` : ""; };
 function footer() { const s = S.st.settings; return `<span><b>${esc(s.company)}</b><br>${esc(s.address)}${s.phone ? '<br>' + esc(s.phone) : ''}${s.rccm ? '<br>RCCM ' + esc(s.rccm) : ''}</span><span><button data-a="terms">Conditions de location</button></span>`; }
 function openM(title, html, wide) { const d = $('#dlg'); d.innerHTML = `<div class="dh2"><h3>${title}</h3><button data-a="close">Fermer</button></div><div class="db">${html}</div>`; const on = d.open; d.style.width = wide ? 'min(980px,calc(100vw - 20px))' : ''; if (!toastEl.isConnected) d.append(toastEl); if (!on) d.showModal(); else if (!calm.matches) $('.db', d).animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); d.scrollTop = 0; }
 const closeM = () => { const d = $('#dlg'); if (d.open) d.close(); S.ph = []; };
@@ -238,7 +241,7 @@ const B = id => by(S.st.bookings, id) || by(S.st.stays, id);
 const label = b => b.homeId ? esc((b.home || by(S.st.homes, b.homeId) || {}).name) : vname(by(S.st.vehicles, b.vehicleId) || { brand: 'Véhicule', model: '' });
 Object.assign(A, {
   go: d => { closeM(); go(d.v, d.arg || ''); }, close: closeM, yes: () => S.yes && S.yes(), eur: () => { S.eur = !S.eur; render(); }, print: () => print(),
-  as: d => { if (d.id === 'console') { K.as = 'titulaire'; return go('console', 'accueil'); } Local.me = d.id; Local.keep(); S.who = {}; S.st = Local.state(); S.cut = S.off = false; d.id === 'awa' ? go('marche', 'accueil') : go({ admin: 'g-jour', didier: 'proprietaire' }[d.id] || 'accueil'); },
+  as: d => { if (d.id === 'console') { K.as = 'titulaire'; return go('console', 'accueil'); } Local.at = 'moi'; Local.me = d.id; Local.keep(); S.who = {}; S.st = Local.state(); S.cut = S.off = false; d.id === 'awa' ? go('marche', 'accueil') : go({ admin: 'g-jour', didier: 'proprietaire' }[d.id] || 'accueil'); },
   reset: () => ask('Remettre à zéro', 'Toutes vos modifications dans la démonstration seront effacées.', 'Remettre à zéro', () => { Local.fresh(); Local.keep(); S.st = Local.state(); closeM(); render(); }),
   logout: async () => { await run('logout'); if (!DEMO) { await Idb.set('state', null); } S.who = {}; go('accueil'); },
   terms: () => openM('Conditions de location', `<p style="white-space:pre-line">${esc(S.st.settings.terms)}</p>`),

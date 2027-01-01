@@ -141,6 +141,13 @@ Pour l'avoir comme une application : ouvrez le site sur le téléphone, puis « 
 - Les couleurs sont regroupées en haut de `public/style.css`. Les animations d'écran sont dans `public/fluide.js` et s'arrêtent si le téléphone demande de réduire les animations.
 - Les véhicules et logements sont dessinés tant qu'aucune photo n'est ajoutée. Vos vraies photos les remplacent : Gérer, Flotte ou Résidences, puis la fiche.
 
+## Version démo
+
+- Adresse : `/demo`. Le même site, rempli de voitures et de résidences inventées chez cinq loueurs.
+- Le visiteur peut réserver, passer côté pro ou côté propriétaire. Tout reste dans son navigateur, rien n'arrive sur le serveur.
+- Un lien y mène depuis l'accueil et la page des pros. Pour la fermer : console, Textes du site, Version démo.
+- Le catalogue se modifie dans `public/exemples.js`.
+
 ## Film d'accueil
 
 Le film fourni a été créé en 3D pour Kaliroute. La voiture vient du modèle « Car Concept » d'Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licence CC BY 4.0, modifié (peinture, logos retirés, scène). Cette licence oblige à garder le crédit en bas de l'accueil tant que ce film ou ses images sont utilisés. Le modèle n'est pas une voiture à louer : ne le présentez pas comme telle.

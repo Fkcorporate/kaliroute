@@ -226,3 +226,5 @@ dialog::backdrop{background:#17101c00;transition:background-color .3s,display .3
 .cine{overflow:hidden;padding-left:max(20px,calc(50vw - 620px));padding-right:max(20px,calc(50vw - 620px))}.cine .find.mkp{margin:0}.fbt{right:max(20px,calc(50vw - 620px))}.lux .band{padding-left:max(20px,calc(50vw - 620px));padding-right:max(20px,calc(50vw - 620px))}
 .m .lux .vh{font-size:32px!important}.m .lux .film2 h2{font-size:34px!important;line-height:1.04}.m .steps h3{font-size:24px!important}.vfilm::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#120818cc,#12081866 60%,#12081826);pointer-events:none}.vfilm{background:#1a0d1c}.lux .mpro{align-items:center}#foot .cred a{color:inherit}
 .vfilm .in{z-index:1}
+.dmo{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 20px 8px;font-size:14px}.dmo .lnk{min-height:32px}.demo b{font-weight:700}.vd{background:#ffffff26;color:#fff;box-shadow:inset 0 0 0 1px #ffffff8c}
+.cin0:not(.sc) .dmo .lnk,.cin0:not(.sc) .demo .lnk{color:#fff}
