@@ -69,7 +69,8 @@ Chaque annonce en ligne a sa page (`/annonce/...`), avec photo et prix quand on 
 
 ## Mettre en ligne sur Render
 
-1. Déposez ce dossier dans un dépôt GitHub privé.
+1. Déposez ce dossier dans un dépôt GitHub privé. Dézippez d'abord, puis déposez le contenu du dossier, pas le zip.
+   Les gros fichiers du contrôle d'identité sont livrés à part (`kaliroute-identite.zip`), en lots à déposer un par un. Le site marche sans eux : seul le contrôle du visage maison reste indisponible.
 2. Render : New, Blueprint, puis choisissez le dépôt.
 3. Renseignez `BASE_URL` (sans barre finale), `SUPER_EMAIL` et `SUPER_PASSWORD`.
 
@@ -140,6 +141,51 @@ Pour l'avoir comme une application : ouvrez le site sur le téléphone, puis « 
 - La police est fournie avec l'application (`police.woff2`, Hanken Grotesk, licence libre OFL) : rien n'est chargé depuis Google.
 - Les couleurs sont regroupées en haut de `public/style.css`. Les animations d'écran sont dans `public/fluide.js` et s'arrêtent si le téléphone demande de réduire les animations.
 - Les véhicules et logements sont dessinés tant qu'aucune photo n'est ajoutée. Vos vraies photos les remplacent : Gérer, Flotte ou Résidences, puis la fiche.
+
+## Vérifications des particuliers
+
+Réglages : console, Vérifications. Sans les clés d'un service, rien n'est demandé au client.
+
+- **E-mail** : un code à six chiffres, avant la première réservation. Il part dès que Brevo est branché (`BREVO_API_KEY`, `MAIL_FROM`).
+- **Téléphone** : un code par WhatsApp, ou par SMS en secours.
+  - WhatsApp (Meta) : créez un modèle de message de catégorie « Authentification », en français, avec bouton « Copier le code », nommé `code_kaliroute`. Puis `PLATFORM_WA_TOKEN` et `PLATFORM_WA_PHONE_ID`. Un autre nom de modèle : `PLATFORM_WA_TEMPLATE`.
+  - SMS (Twilio) : `SMS_SID`, `SMS_TOKEN`, `SMS_FROM`.
+  - Les codes partent seulement vers les pays de `TEL_PAYS` (indicatifs séparés par des virgules). Un plafond par jour se règle dans la console.
+- **Identité et visage, avec votre propre programme** (dossier `controle`) : choisi au départ dans la console.
+  - Le client photographie sa pièce, puis tourne la tête et s'approche, dans un ordre tiré au hasard. Le programme lit la zone codée de la pièce et ses chiffres de contrôle, vérifie que le visage est vivant, puis le compare à la photo de la pièce.
+  - Tout se calcule sur votre serveur, en mémoire. À la fin, et seulement avec l'accord du client, la pièce et la photo prise en direct vont dans le dossier des loueurs chez qui il a une réservation en cours. Elles sont chiffrées, lisibles par ce loueur et le client seulement, et effacées comme le permis : 30 jours après la dernière location, sauf litige. La plateforme ne les voit pas.
+  - Autres contrôles : photocopie en noir et blanc, image figée, pièce déjà utilisée par un autre compte (une empreinte chiffrée du numéro est gardée, jamais le numéro), date de naissance différente, pièce qui expire avant le retour.
+  - **Serveur** : il faut au moins 1 Go de mémoire, mieux 2 Go. Sur une offre plus petite, le programme reste fermé au lieu de faire tomber le site.
+  - **Limites** : c'est une aide, pas une garantie. Il peut se laisser tromper par une vidéo truquée ou un masque réaliste, et se tromper plus souvent sur certains visages, notamment les peaux foncées, moins présentes dans les photos qui ont servi à créer ces modèles. Au moindre doute, il dit « à vérifier » et le loueur décide. Aucun client n'est bloqué par le programme.
+  - **Avant d'ouvrir** : console, Vérifications, « Faire un essai sur moi », avec au moins 20 essais de la bonne personne et 20 avec la pièce de quelqu'un d'autre, volontaires et d'accord. Répondez à la question finale : le bilan calcule les erreurs et conseille la sévérité à choisir.
+  - Le permis n'a pas de zone codée : le visage est comparé, mais le loueur regarde la pièce.
+  - Les composants libres utilisés sont cités dans `controle/LICENCES.md`, à garder.
+- **Identité et visage, chez Didit** : créez un parcours « KYC » avec pièce d'identité, présence réelle et comparaison du visage, acceptant la CNI, le passeport et le permis ivoiriens. Puis `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID` et, pour les résultats immédiats, `DIDIT_WEBHOOK_SECRET` avec l'adresse `https://votre-site/plateforme/identite`.
+  - **Fermé au départ.** L'analyse du visage demande une autorisation préalable de l'ARTCI (loi 2013-450, article 7). Saisissez sa référence dans la console pour l'ouvrir.
+  - Proposé seulement après une réservation, toujours facultatif, cinq essais au plus. Avec Didit, le site garde le résultat, la date et le type de pièce, jamais les images. L'effacement est demandé à Didit après 30 jours.
+- Si un service d'envoi est en panne, le client peut quand même réserver pendant deux heures.
+
+## Mode simple des loueurs
+
+Un nouveau loueur ne voit que quatre rubriques : Aujourd'hui, Mes annonces, Réservations et Messages. Un guide l'aide à démarrer, et les formulaires montrent d'abord l'essentiel. « Plus d'outils » ouvre tout le reste (planning, tarifs, finances, chauffeurs, GPS…), et « Mode simple » revient en arrière. Le choix est propre à chaque membre de l'équipe. Pour un nouveau loueur, demandez-lui de vérifier ses lieux de départ : ils fixent la ville de ses annonces.
+
+## Questions, avis et favoris
+
+- **Questions** : sur chaque annonce, un client connecté peut écrire au loueur avant de réserver. Le loueur répond dans Messages et reçoit un e-mail. Une question sans suite s'efface au bout d'un an.
+- **Avis** : possibles après une location ou un séjour terminé, une fois par réservation. Le loueur répond en public. Il ne peut pas masquer un avis : il le signale, et vous décidez dans la console, rubrique Annonces.
+- **Favoris** : gardés sur l'appareil, puis sur le compte une fois connecté.
+
+## Copie automatique
+
+Chaque nuit, tout (données, photos, pièces) part chiffré chez un second hébergeur. Sept copies de la semaine et quatre du dimanche sont gardées, donc une pièce effacée disparaît aussi des copies en cinq semaines au plus.
+
+1. Ouvrez un compte chez un hébergeur compatible S3 (Cloudflare R2, Backblaze B2, Scaleway) et créez un espace de stockage privé, appelé « bucket ».
+2. Créez une clé d'accès limitée à cet espace, avec droit d'écriture.
+3. Dans Render, Environment, ajoutez `BACKUP_URL` (adresse du service, puis `/` et le nom de l'espace), `BACKUP_KEY_ID`, `BACKUP_SECRET` et `BACKUP_PASS`, une phrase de 14 caractères au moins. Chez un autre hébergeur que R2, ajoutez aussi `BACKUP_REGION`.
+4. **Notez la phrase hors de l'ordinateur.** Sans elle, personne ne peut rouvrir les copies.
+5. Console, Journal, « Copier maintenant ».
+
+Pour restaurer : téléchargez une copie, puis lancez `BACKUP_PASS="votre phrase" node restaurer.js jour-3.kali ./data-restaure`. Le programme affiche la valeur de `SECRET_KEY` à remettre dans Render.
 
 ## Version démo
 

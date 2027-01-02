@@ -1,0 +1,48 @@
+/* Questions au loueur, avis et réponses, favoris. Côté client et côté loueur. */
+'use strict';
+const multi = () => DEMO || !!S.st.market, note1 = n => String(n).replace('.', ','), mean = L => L.length ? `${note1((L.reduce((a, r) => a + r.note, 0) / L.length).toFixed(1).replace('.0', ''))} sur 5 (${L.length} avis)` : '';
+
+/* ---------- Avis ---------- */
+const revRow = r => `<div class="li rev"><div><b>${+r.note} sur 5, ${esc(r.name)}</b><small class="mute" style="margin-left:8px">${dFull(r.at)}</small><br>${esc(r.text)}${r.reply ? `<p class="rep"><b>Réponse du loueur</b><br>${esc(r.reply.text)}</p>` : ''}</div></div>`;
+const revOf = (k, id) => S.st.reviews.filter(r => r[k === 'h' ? 'homeId' : 'vehicleId'] === id).sort((a, b) => a.at < b.at ? 1 : -1);
+const revBox = (k, id) => { if (!mod('reviews')) return ''; const L = revOf(k, id), all = S.st.reviews; return L.length ? `<h2 style="margin-top:36px">Avis des clients</h2><p class="mute" style="margin:6px 0 10px">${mean(L)}</p>${L.slice(0, 20).map(revRow).join('')}` : all.length ? `<h2 style="margin-top:36px">Avis sur ce loueur</h2><p class="mute" style="margin:6px 0 10px">${mean(all)} sur ses autres annonces</p>${[...all].sort((a, b) => a.at < b.at ? 1 : -1).slice(0, 3).map(revRow).join('')}` : ''; };
+const revWhat = r => r.homeId ? esc(hom(r.homeId).name) : vname(by(S.st.vehicles, r.vehicleId) || { brand: 'Véhicule', model: '' });
+const revPro = () => mod('reviews') && S.st.reviews.length ? `<h2 style="font-size:22px;margin:34px 0 4px">Avis reçus</h2><p class="mute sm" style="margin-bottom:8px">${mean(S.st.reviews.filter(r => r.visible))}. ${multi() ? 'Répondez aux avis, même aux mauvais : les clients lisent vos réponses. Un avis faux ou insultant se signale à la plateforme.' : 'Répondez aux avis, même aux mauvais : les clients lisent vos réponses.'}</p>${[...S.st.reviews].reverse().map(r => `<div class="li" style="flex-wrap:wrap"><span style="flex:1 1 300px"><b>${+r.note} sur 5, ${esc(r.name)}, ${revWhat(r)}</b>${r.visible ? '' : ' <span class="tag t-late">Masqué</span>'}<br>${esc(r.text)}${r.reply ? `<br><small class="mute">Votre réponse : ${esc(r.reply.text)}</small>` : ''}</span><span class="row"><button${r.reply ? ' class="sec"' : ''} data-a="revRep" data-id="${r.id}">${r.reply ? 'Modifier ma réponse' : 'Répondre'}</button>${!multi() || S.st.sup ? `<button class="sec" data-a="revShow" data-id="${r.id}">${r.visible ? 'Masquer' : 'Afficher'}</button>` : r.flag ? '<span class="mute sm">Signalé</span>' : `<button class="lnk" data-a="revFlag" data-id="${r.id}">Signaler</button>`}</span></div>`).join('')}` : '';
+Object.assign(A, {
+  revRep: d => { const r = by(S.st.reviews, d.id); openM('Répondre à l’avis', `<form data-form="revRep" data-id="${r.id}" class="g"><p>${+r.note} sur 5, ${esc(r.name)}. ${esc(r.text)}</p><label>Votre réponse, visible par tous<textarea name="text" id="i-text" maxlength="600" required>${esc(r.reply ? r.reply.text : '')}</textarea></label><div><button>Publier ma réponse</button></div></form>`); },
+  revFlag: d => openM('Signaler cet avis', `<form data-form="revFlag" data-id="${d.id}" class="g"><p>La plateforme lit l’avis et décide de le garder ou de le masquer.</p><label>Quel est le problème ?<textarea name="text" id="i-text" maxlength="600" required></textarea></label><div><button>Envoyer</button></div></form>`)
+});
+F.revRep = (p, id) => done('reviewReply', { id, text: p.text }, 'Votre réponse est publiée.'); F.revFlag = (p, id) => done('reviewFlag', { id, text: p.text }, 'Avis signalé. La plateforme va le lire.');
+
+/* ---------- Questions avant de réserver ---------- */
+const askNew = a => a.msgs.length && a.msgs.at(-1).role === 'staff' && !a.seen;
+const thread = (a, me) => `<div class="msgs">${a.msgs.slice(-30).map(m => `<div class="msg${(m.role === 'staff') === me ? ' me' : ''}"><small>${esc(m.role === 'staff' && !me ? S.st.settings.company : m.by)}, ${dLong(m.at)}</small>${esc(m.text)}</div>`).join('')}</div>`;
+const askForm = (a, f) => `<form data-form="${f}" data-id="${a.id}" class="row askf"><input name="text" id="ask-${a.id}" aria-label="Votre message" placeholder="${f === 'answer' ? 'Votre réponse' : 'Écrire au loueur'}" maxlength="1000" autocomplete="off" required><button>Envoyer</button></form>`;
+const askBtn = (k, id) => mod('messages') && !staff() && !owner() ? `<button type="button" class="sec askb" data-a="askM" data-k="${k}" data-id="${esc(id)}">${ic('chat')}Poser une question</button>` : '';
+const askItem = (k, id) => k === 'h' ? by(S.st.homes, id) : by(S.st.vehicles, id);
+Object.assign(A, {
+  askM: d => {
+    const x = askItem(d.k, d.id); if (!x) return; if (!S.st.me) { S.backAsk = { k: d.k, id: d.id }; toast('Connectez-vous ou créez un compte pour écrire au loueur.'); return go('compte'); } const a = S.st.asks.find(y => y.item === d.id);
+    openM(d.k === 'h' ? esc(x.name) : vname(x), `<div class="g">${a ? thread(a, false) : `<p>Écrivez à ${esc(S.st.settings.company)}. La réponse arrive ici, dans « Mes questions »${S.st.market ? ' et, si les e-mails sont activés, dans votre boîte' : ''}.</p>`}<div class="chip">${(d.k === 'h' ? ['Est-ce calme la nuit ?', 'Y a-t-il un groupe électrogène ?', 'Peut-on arriver tard ?'] : ['Livrez-vous à l’aéroport ?', 'Peut-on sortir d’Abidjan ?', 'Comment rendre la caution ?']).map(t => `<button type="button" data-a="askT" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div><form data-form="ask" data-id="${esc(d.k + d.id)}" class="g"><label>Votre question<textarea name="text" id="i-ask" maxlength="1000" required></textarea></label><div><button>Envoyer</button></div></form><p class="mute sm">Ne payez jamais avant d’avoir réservé ici.</p></div>`); if (a && askNew(a)) run('askSeen', {});
+  },
+  askT: d => { const t = $('#i-ask'); t.value = d.t; t.focus(); }, askEnd: async d => { if (await run('askClose', { id: d.id }, 'Question classée.')) render(); }
+});
+F.ask = async (p, id) => { if (await run('ask', { kind: id[0], item: id.slice(1), text: p.text }, 'Question envoyée.')) { closeM(); go('questions'); } };
+F.askMore = async (p, id) => { const a = by(S.st.asks, id); if (a && await run('ask', { kind: a.kind, item: a.item, text: p.text })) { render(); const i = $('#ask-' + id); if (i) { i.value = ''; i.focus(); } } };
+F.answer = async (p, id) => { if (await run('answer', { id, text: p.text }, 'Réponse envoyée.')) { render(); const i = $('#ask-' + id); if (i) i.value = ''; } };
+V.questions = () => {
+  if (!S.st.me) { S.backAsk = { all: 1 }; return V.compte(); } if (staff()) return V['g-messages'](); const L = [...S.st.asks].sort((a, b) => a.at < b.at ? 1 : -1); if (L.some(askNew)) setTimeout(() => { if (S.view === 'questions' && S.st.asks.some(askNew)) run('askSeen', {}); }, 900);
+  return `<section class="band" style="max-width:820px"><h1 style="font-size:clamp(28px,4vw,42px);margin-bottom:18px">Mes questions</h1>${L.map(a => `<article class="ask"><div class="row sp"><h3>${esc(a.title)}</h3>${askItem(a.kind, a.item) ? `<button class="sec" data-a="${a.kind === 'h' ? 'stay' : 'see'}" data-id="${esc(a.item)}">Voir l’annonce</button>` : ''}</div>${thread(a, false)}${askItem(a.kind, a.item) ? askForm(a, 'askMore') : '<p class="mute sm">Cette annonce n’est plus en ligne.</p>'}</article>`).join('') || '<p class="mute">Vous n’avez posé aucune question. Ouvrez une annonce, puis touchez « Poser une question ».</p>'}</section>`;
+};
+const askPro = () => { const L = [...S.st.asks].sort((a, b) => C.waits(b) - C.waits(a) || (a.at < b.at ? 1 : -1)), n = L.filter(C.waits).length; return L.length ? `<section class="band"><h2 style="font-size:22px;margin-bottom:4px">Questions de clients${n ? ` (${n} à traiter)` : ''}</h2><p class="mute sm" style="margin-bottom:12px">Ils n’ont pas encore réservé. Une réponse rapide fait souvent la différence.</p>${L.slice(0, 30).map(a => `<article class="ask"><div class="row sp"><div><h3>${esc(a.name)}</h3><span class="mute sm">${esc(a.title)}</span></div>${C.waits(a) ? `<button class="lnk" data-a="askEnd" data-id="${a.id}">Classer sans répondre</button>` : ''}</div>${thread(a, true)}${askForm(a, 'answer')}</article>`).join('')}</section>` : ''; };
+{ const old = V['g-messages']; V['g-messages'] = () => { const q = askPro(), o = old(); return q + o.replace(/<\/section>\s*$/, () => revPro() + '</section>'); }; }
+for (const X of [V, MV]) { const old = X.locations; X.locations = () => { const n = S.st.me && !staff() ? S.st.asks.length : 0; return (n ? `<section class="band" style="padding-bottom:0"><button class="sec" data-a="go" data-v="questions">${ic('chat')}Mes questions (${n})${S.st.asks.some(askNew) ? '<i class="dot l3" style="margin-left:8px"></i>' : ''}</button></section>` : '') + old(); }; }
+{ const old = after; after = function () { const b = S.backAsk; S.backAsk = null; if (b && !owner() && !staff()) { S.who = {}; S.back = S.backStay = ''; if (b.all) return go('questions'); go(b.k === 'h' ? 'sejour' : 'reserver', b.id); return setTimeout(() => A.askM(b), 350); } old(); }; }
+
+/* ---------- Favoris : gardés sur l'appareil, et sur le compte une fois connecté ---------- */
+const Fav = {
+  get() { try { const x = JSON.parse(localStorage.getItem(DEMO ? 'favoris-demo' : 'favoris')); return x && Array.isArray(x.l) ? x : { u: '', l: [] }; } catch (e) { return this.mem || { u: '', l: [] }; } },
+  put(x) { this.mem = x; try { localStorage.setItem(DEMO ? 'favoris-demo' : 'favoris', JSON.stringify(x)); } catch (e) { } },
+  has(k) { return this.get().l.includes(k); }, list() { return this.get().l; }
+};
+A.askGo = d => { go('g-messages'); setTimeout(() => { const i = $('#ask-' + d.id); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } }, 420); };

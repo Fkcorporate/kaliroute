@@ -22,3 +22,17 @@ services:
       # E-mails : alertes de réservation et mots de passe oubliés (compte Brevo)
       - { key: BREVO_API_KEY, sync: false }
       - { key: MAIL_FROM, sync: false }
+      # Copie automatique chaque nuit chez un second hébergeur (voir LISEZMOI, « Copie automatique »)
+      - { key: BACKUP_URL, sync: false }
+      - { key: BACKUP_KEY_ID, sync: false }
+      - { key: BACKUP_SECRET, sync: false }
+      - { key: BACKUP_PASS, sync: false }
+      # Codes par WhatsApp ou SMS, contrôle d'identité (voir LISEZMOI, « Vérifications des particuliers »)
+      - { key: PLATFORM_WA_TOKEN, sync: false }
+      - { key: PLATFORM_WA_PHONE_ID, sync: false }
+      - { key: SMS_SID, sync: false }
+      - { key: SMS_TOKEN, sync: false }
+      - { key: SMS_FROM, sync: false }
+      - { key: DIDIT_API_KEY, sync: false }
+      - { key: DIDIT_WORKFLOW_ID, sync: false }
+      - { key: DIDIT_WEBHOOK_SECRET, sync: false }

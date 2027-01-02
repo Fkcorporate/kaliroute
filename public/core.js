@@ -125,6 +125,7 @@
   }
 
   /* ---------- Alertes et conseils ---------- */
+  const waits = a => !a.closed && a.msgs.length > 0 && a.msgs[a.msgs.length - 1].role === 'client';
   function alerts(db, now) {
     const out = [], today = day(now), A = (lvl, text, go) => out.push({ lvl, text, go });
     for (const b of db.bookings) {
@@ -138,6 +139,7 @@
       if (b.messages.length && b.messages[b.messages.length - 1].role === 'client') A(1, `Message sans réponse : ${n}`, 'b:' + b.id);
       if (['confirmed', 'ongoing'].includes(b.status) && b.quote.driver && !b.driverId) A(2, `Chauffeur à affecter : ${n}`, 'b:' + b.id);
     }
+    for (const a of db.asks) if (waits(a)) A(2, `Question sans réponse : ${a.name}, ${a.title}`, 'msgs');
     for (const i of db.incidents) if (i.status === 'open') A(3, `Incident ouvert : ${i.text.slice(0, 60)}`, 'b:' + i.bookingId);
     for (const u of db.users) if (u.role === 'client' && u.lic && u.lic.status === 'sent') A(1, `Permis à vérifier : ${u.name}`, 'u:' + u.id);
     for (const L of sameLic(db)) A(2, `Même numéro de permis sur plusieurs comptes : ${L.map(u => u.name).join(', ')}`, 'u:' + L[L.length - 1].id);
@@ -189,15 +191,16 @@
   function sameLic(db) { const m = {}; for (const u of db.users) { const k = u.role === 'client' && licKey(u.lic); if (k && k.length > 4) (m[k] = m[k] || []).push(u); } return Object.values(m).filter(L => L.length > 1); }
   /* Pièces d'identité : effacées un certain temps après la dernière location, sauf litige ou location à venir. Renvoie les fichiers à supprimer. */
   function idKeep(db, u) { const L = [...db.bookings, ...db.stays].filter(b => b.userId === u.id); if (u.idHold) return u.idHold; if (L.some(b => LIVE.includes(b.status))) return 'Location en cours ou à venir'; if (L.some(b => b.status === 'done' && balance(b) > 0)) return 'Somme encore due'; if (L.some(b => b.status === 'done' && b.dep.status === 'held')) return 'Caution non réglée'; if (db.incidents.some(i => i.status === 'open' && L.some(b => b.id === i.bookingId))) return 'Incident ouvert'; return ''; }
-  function idEnd(db, u) { const L = [...db.bookings, ...db.stays].filter(b => b.userId === u.id && b.status === 'done'), last = L.reduce((a, b) => { const e = (b.homeId ? b.out : b.in) ? (b.homeId ? b.out : b.in).at : b.to; return e > a ? e : a; }, u.lic.at || ''); return last ? day(iso(t(last) + db.settings.idDays * D)) : ''; }
-  function purgeIds(db, now) { const out = []; for (const u of db.users) { const l = u.lic; if (u.role !== 'client' || !l || !(l.photo || l.back || l.idPhoto) || idKeep(db, u)) continue; const e = idEnd(db, u); if (!e || day(now) <= e) continue; for (const k of ['photo', 'back', 'idPhoto']) { if (l[k]) out.push(l[k]); l[k] = ''; } l.status = 'gone'; l.gone = day(now); db.log.push({ at: now, who: 'Système', text: `Pièces d’identité effacées : ${u.name}` }); } return out; }
+  function idEnd(db, u) { const L = [...db.bookings, ...db.stays].filter(b => b.userId === u.id && b.status === 'done'), last = L.reduce((a, b) => { const e = (b.homeId ? b.out : b.in) ? (b.homeId ? b.out : b.in).at : b.to; return e > a ? e : a; }, [(u.lic || {}).at || '', (u.sel || {}).at || ''].sort().at(-1)); return last ? day(iso(t(last) + db.settings.idDays * D)) : ''; }
+  function purgeIds(db, now) { const out = []; for (const u of db.users) { const l = u.lic || {}, x = u.sel || {}; if (u.role !== 'client' || !(l.photo || l.back || l.idPhoto || x.piece || x.verso || x.selfie) || idKeep(db, u)) continue; const e = idEnd(db, u); if (!e || day(now) <= e) continue; for (const k of ['photo', 'back', 'idPhoto']) { if (l[k]) out.push(l[k]); if (u.lic) l[k] = ''; } if (u.lic) { l.status = 'gone'; l.gone = day(now); } for (const k of ['piece', 'verso', 'selfie']) if (x[k]) { out.push(x[k]); x[k] = ''; x.gone = day(now); } db.log.push({ at: now, who: 'Système', text: `Pièces d’identité effacées : ${u.name}` }); } return out; }
   const pubUser = u => { const { pass, ...r } = u; return r; };
   function view(db, me, now) {
     const staff = isStaff(me);
     const s = db.settings, withTrust = u => u.role === 'client' && s.modules.trust ? { ...pubUser(u), trust: trust(db, u) } : pubUser(u);
     const st = {
       now, me: me ? withTrust(me) : null, settings: s, agencies: db.agencies, options: db.options, seasons: db.seasons,
-      reviews: db.reviews.filter(r => staff || r.visible).map(r => pick(r, staff ? ['id', 'vehicleId', 'name', 'note', 'text', 'at', 'visible'] : ['id', 'vehicleId', 'name', 'note', 'text', 'at'])),
+      reviews: db.reviews.filter(r => staff || r.visible).map(r => pick(r, ['id', 'vehicleId', 'homeId', 'name', 'note', 'text', 'at', 'reply', ...(staff ? ['visible', 'flag'] : [])])),
+      asks: staff ? db.asks : me ? db.asks.filter(a => a.userId === me.id) : [],
       vehicles: db.vehicles.filter(v => staff || v.active).map(v => staff ? v : pick(v, PUB)),
       busy: Object.fromEntries(db.vehicles.map(v => [v.id, busy(db, v.id, now)]))
     };
@@ -218,6 +221,7 @@
 
   /* ---------- Actions ---------- */
   function sweep(db, now) {
+    if (db.asks.length && db.asks.some(a => t(now) - t(a.at) > 365 * D)) db.asks = db.asks.filter(a => t(now) - t(a.at) <= 365 * D);      // une question sans suite s'efface au bout d'un an
     for (const b of [...db.bookings, ...db.stays]) if (b.status === 'pending' && !b.payments.some(p => p.status !== 'refused') && t(now) - t(b.at) > db.settings.holdH * H) { b.status = 'expired'; b.fee = 0; giveBack(db, b); }
   }
   function giveBack(db, b) { const l = b.quote.lines.find(x => x.k === 'points'), u = by(db.users, b.userId); if (l && u && !b.ptsBack) { u.points += l.pts; b.ptsBack = true; } }
@@ -262,7 +266,7 @@
     const img = x => { if (!isImg(x)) fail('Image invalide.'); if (x.length > 1500000) fail('Image trop lourde.'); return x.startsWith('data:') && ctx.file ? ctx.file(x) : x; };
     const vault = x => { if (typeof x !== 'string' || !x.startsWith('data:') || !isImg(x)) fail('Image invalide.'); if (x.length > 1500000) fail('Image trop lourde.'); return ctx.vault ? ctx.vault(x) : img(x); };      // pièces d'identité : rangées à part
     const imgs = a => (Array.isArray(a) ? a : []).slice(0, 12).map(img);
-    const find = i => by(db.bookings, i) || by(db.stays, i), CAR = ['extend', 'extendOk', 'driver', 'swap', 'out', 'in', 'incident', 'review'];
+    const find = i => by(db.bookings, i) || by(db.stays, i), CAR = ['extend', 'extendOk', 'driver', 'swap', 'out', 'in', 'incident'];
     const bk = () => { const b = CAR.includes(action) ? by(db.bookings, p.id) : find(p.id); need(me && b && (staff || b.userId === me.id), 'Réservation introuvable.'); return b; };
     const sbk = () => { need(staff); return bk(); };
 
@@ -329,7 +333,7 @@
       case 'sign': { const b = bk(); need(['pending', 'confirmed'].includes(b.status) && !b.sign, 'Ce contrat ne peut plus être signé.'); b.sign = img(p.img); b.signAt = now; log(`Contrat ${b.ref} signé`); return; }
       case 'message': { need(s.modules.messages); const b = bk(), text = str(p.text, 1000); need(text, 'Écrivez un message.'); b.messages.push({ at: now, by: me.name, role: staff ? 'staff' : 'client', text }); return; }
       case 'incident': { need(s.modules.incidents); const b = bk(); need(b.status === 'ongoing' || staff, 'Un incident se déclare pendant la location.'); need(str(p.text), 'Décrivez l’incident.'); db.incidents.push({ id: ctx.id(), bookingId: b.id, vehicleId: b.vehicleId, at: now, kind: str(p.kind, 40), text: str(p.text, 1000), place: str(p.place, 120), photos: imgs(p.photos), status: 'open' }); log(`Incident déclaré sur ${b.ref}`); return; }
-      case 'review': { need(s.modules.reviews); const b = bk(); need(b.userId === me.id && b.status === 'done' && !b.reviewed, 'Cet avis n’est pas possible.'); db.reviews.push({ id: ctx.id(), vehicleId: b.vehicleId, bookingId: b.id, name: me.name.split(' ')[0], note: int(p.note, 1, 5), text: str(p.text, 600), at: now, visible: true }); b.reviewed = true; return; }
+      case 'review': { need(s.modules.reviews); const b = bk(); need(b.userId === me.id && b.status === 'done' && !b.reviewed, 'Cet avis n’est pas possible.'); db.reviews.push({ id: ctx.id(), ...(b.homeId ? { homeId: b.homeId } : { vehicleId: b.vehicleId }), bookingId: b.id, name: me.name.split(' ')[0], note: int(p.note, 1, 5), text: str(p.text, 600), at: now, visible: true }); b.reviewed = true; return; }
       case 'profile': {
         need(me); if ('name' in p) { need(str(p.name), 'Le nom est obligatoire.'); me.name = str(p.name, 80); me.phone = str(p.phone, 30); me.birth = isD(p.birth) ? p.birth : ''; }
         if (p.lic) { need(str(p.lic.num) && isD(p.lic.exp), 'Indiquez le numéro et la date d’expiration du permis.'); need(p.lic.exp > day(now), 'Ce permis est expiré.'); const o = me.lic || {}, nx = {}; for (const k of ['photo', 'back', 'idPhoto']) nx[k] = p.lic[k] ? vault(p.lic[k]) : o[k] || ''; if (ctx.drop) for (const k in nx) if (o[k] && o[k] !== nx[k]) ctx.drop(o[k]); me.lic = { num: str(p.lic.num, 40), exp: p.lic.exp, ...nx, idKind: IDKIND[p.lic.idKind] ? p.lic.idKind : o.idKind || 'cni', status: 'sent', at: now }; }
@@ -368,6 +372,19 @@
       }
       case 'extra': { const b = sbk(); need(!['cancelled', 'expired'].includes(b.status)); need(str(p.label), 'Indiquez un libellé.'); b.extras.push({ label: str(p.label, 80), amount: Math.round(num(p.amount, -1e9)) }); if (b.fne) b.fneStale = true; log(`Frais ajoutés sur ${b.ref}`); return; }
       case 'incidentDone': { need(staff); const i = by(db.incidents, p.id); need(i); i.status = 'done'; i.answer = str(p.text); return; }
+      case 'modeSimple': { need(staff); me.full = !p.on; return; }
+      case 'reviewReply': { need(staff); const r = by(db.reviews, p.id), text = str(p.text, 600); need(r, 'Avis introuvable.'); need(text, 'Écrivez votre réponse.'); r.reply = { text, at: now }; log(`Réponse à l’avis de ${r.name}`); return; }
+      case 'reviewFlag': { need(staff); const r = by(db.reviews, p.id), text = str(p.text, 600); need(r, 'Avis introuvable.'); need(!r.flag, 'Cet avis est déjà signalé.'); need(text, 'Expliquez le problème.'); r.flag = now; log(`Avis de ${r.name} signalé`); return { id: r.id, text }; }
+      /* Questions posées avant de réserver : un fil par client et par annonce. */
+      case 'ask': {
+        need(s.modules.messages, 'Ce loueur ne reçoit pas de questions ici.'); need(me, 'Connectez-vous pour écrire au loueur.'); need(me.role === 'client', 'Utilisez un compte client pour poser une question.'); need(!me.blocked, 'Ce compte ne peut pas écrire. Contactez l’agence.');
+        const text = str(p.text, 1000), x = p.kind === 'h' ? s.modules.homes && by(db.homes, p.item) : by(db.vehicles, p.item); need(x && x.active, 'Cette annonce n’est plus en ligne.'); need(text, 'Écrivez votre question.');
+        let a = db.asks.find(y => y.userId === me.id && y.item === x.id); if (!a) { need(db.asks.filter(y => y.userId === me.id).length < 20, 'Vous avez déjà beaucoup de questions en cours chez ce loueur.'); db.asks.push(a = { id: ctx.id(), userId: me.id, name: me.name, kind: p.kind === 'h' ? 'h' : 'v', item: x.id, title: x.name || `${x.brand} ${x.model}`, at: now, msgs: [] }); }
+        need(a.msgs.slice(-5).filter(m => m.role === 'client').length < 5, 'Attendez la réponse du loueur avant d’écrire encore.'); a.msgs.push({ at: now, by: me.name, role: 'client', text }); a.at = now; a.closed = false; return { id: a.id };
+      }
+      case 'answer': { need(staff); const a = by(db.asks, p.id), text = str(p.text, 1000); need(a, 'Question introuvable.'); need(text, 'Écrivez votre réponse.'); a.msgs.push({ at: now, by: me.name, role: 'staff', text }); if (a.msgs.length > 200) a.msgs.splice(0, 50); a.at = now; a.seen = false; return; }
+      case 'askClose': { need(staff); const a = by(db.asks, p.id); need(a, 'Question introuvable.'); a.closed = true; return; }
+      case 'askSeen': { need(me); for (const a of db.asks) if (a.userId === me.id) a.seen = true; return; }
       case 'reviewShow': { need(staff); const r = by(db.reviews, p.id); need(r); r.visible = !r.visible; return; }
       case 'lic': { need(staff); const u = by(db.users, p.id); need(u && u.lic); need(!p.ok || u.lic.exp > day(now), 'Ce permis est expiré.'); u.lic.status = p.ok ? 'ok' : 'refused'; u.lic.why = p.ok ? '' : str(p.why, 200); u.lic.by = me.name; log(`Permis ${p.ok ? 'validé' : 'refusé'} : ${u.name}`); return; }
       case 'idHold': { need(staff); const u = by(db.users, p.id); need(u && u.role === 'client'); u.idHold = p.on ? str(p.why, 200) || 'Litige' : ''; log(`Pièces de ${u.name} ${p.on ? 'conservées : ' + u.idHold : 'à nouveau effacées automatiquement'}`); return; }
@@ -503,7 +520,7 @@
 
   /* ---------- Reprise d'anciennes données ---------- */
   function migrate(db) {
-    for (const k of ['fines', 'moves', 'ghosts', 'payouts', 'outbox', 'offers', 'done', 'homes', 'stays', 'cleans', 'homeOff', 'taxes']) db[k] = db[k] || []; for (const k of ['track', 'sent', 'chats']) db[k] = db[k] || {};
+    for (const k of ['fines', 'moves', 'ghosts', 'payouts', 'outbox', 'offers', 'done', 'homes', 'stays', 'cleans', 'homeOff', 'taxes', 'asks']) db[k] = db[k] || []; for (const k of ['track', 'sent', 'chats']) db[k] = db[k] || {};
     const s = db.settings, d = { needId: true, idDays: 30, ghostKm: 5, odoKm: 15, fineFee: 5000, netShare: 80, autoSend: true, ncc: '', fnePoint: '', fneEstab: '', fneTax: 'TVA', airportFee: 15000, packPct: 5, homeLateFee: 5000, taxGuest: false, homeTerms: HTERMS, trustTiers: [{ n: 1, pct: 10 }, { n: 3, pct: 30 }, { n: 6, pct: 50 }] };
     for (const k in d) if (!(k in s)) s[k] = d[k]; for (const k in MODULES) if (!(k in s.modules)) s.modules[k] = !['homes', 'pack'].includes(k);
     for (const v of db.vehicles) { if (!v.photos) v.photos = v.photo ? [v.photo] : []; if (!('ownerId' in v)) v.ownerId = ''; if (!('ownerPct' in v)) v.ownerPct = 0; } for (const u of db.users) if (u.lic && !u.lic.at) u.lic.at = nowIn(s.tz); return db;
@@ -747,5 +764,5 @@
     remind(db, now, id);
   }
 
-  return { IDKIND, sameLic, licKey, idKeep, idEnd, purgeIds, homeQuote, homeBusy, homeFree, taxOf, taxMonths, stayCosts, stayMore, settle, HTYPES, ZTAX, isStaff, trust, ownerReport, bookingShare, gpsPoint, seen, dist, understand, talk, remind, migrate, invoice, Reseau, linked, t, iso, day, isDT, isD, nowIn, daysOf, quote, busy, clash, isFree, due, paid, balance, refundRate, returnCosts, extendCost, occupancy, advise, view, act, confirmPayment, seed, sweep, H, D, STATUS, CATS, BODIES, DOCS, PAY, PROT, ZONES, MODULES, LIVE };
+  return { waits, IDKIND, sameLic, licKey, idKeep, idEnd, purgeIds, homeQuote, homeBusy, homeFree, taxOf, taxMonths, stayCosts, stayMore, settle, HTYPES, ZTAX, isStaff, trust, ownerReport, bookingShare, gpsPoint, seen, dist, understand, talk, remind, migrate, invoice, Reseau, linked, t, iso, day, isDT, isD, nowIn, daysOf, quote, busy, clash, isFree, due, paid, balance, refundRate, returnCosts, extendCost, occupancy, advise, view, act, confirmPayment, seed, sweep, H, D, STATUS, CATS, BODIES, DOCS, PAY, PROT, ZONES, MODULES, LIVE };
 });

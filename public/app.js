@@ -23,7 +23,7 @@ const pickr = (l, name, opts, val, x = '') => `<label>${l}<select id="i-${name}"
 const ck = (l, name, on, x = '', price = '') => `<label class="ck"><input id="i-${name}" name="${name}" type="checkbox"${on ? ' checked' : ''} ${x}>${l}${price ? `<b>${price}</b>` : ''}</label>`;
 const agOpts = () => S.st.agencies.map(a => [a.id, a.name]);
 const mod = k => S.st ? S.st.settings.modules[k] : k === 'euro';
-const adBar = (id, name) => S.st.market || DEMO ? `<p class="adbar" data-s="1">${(DEMO ? Local.row().ver === 'ok' : S.st.market.ver) ? '<span class="ver">Loueur vérifié</span>' : ''}<button type="button" class="lnk" data-a="adShare" data-id="${esc(id)}" data-n="${esc(name)}">Partager</button><button type="button" class="lnk" data-a="adRep" data-id="${esc(id)}" data-n="${esc(name)}">Signaler</button></p>` : '';
+const adBar = (id, name, k = 'v') => S.st.market || DEMO ? `<p class="adbar" data-s="1">${askBtn(k, id)}${(DEMO ? Local.row().ver === 'ok' : S.st.market.ver) ? '<span class="ver">Loueur vérifié</span>' : ''}<button type="button" class="lnk" data-a="adShare" data-id="${esc(id)}" data-n="${esc(name)}">Partager</button><button type="button" class="lnk" data-a="adRep" data-id="${esc(id)}" data-n="${esc(name)}">Signaler</button></p>` : askBtn(k, id) ? `<p class="adbar" data-s="1">${askBtn(k, id)}</p>` : '';
 const cars = () => mod('cars'), staff = () => C.isStaff(S.st.me), owner = () => !!S.st.me && S.st.me.role === 'owner', admin = () => S.st.me && S.st.me.role === 'admin';
 const safeImg = s => /^(data:image\/(jpeg|png|webp);base64,|\/(files|pieces)\/)/.test(s || '') ? esc(s.replace(/^\//, '')) : '';
 const photos = a => (a || []).length ? `<div class="ph">${a.map(p => `<img src="${safeImg(p)}" alt="Photo jointe">`).join('')}</div>` : '';
@@ -58,7 +58,7 @@ const Local = {
     if (['subClaim', 'subHelp', 'adShow', 'exClean', 'mailOn', 'docAdd', 'docDel'].includes(action)) { const w = this.row(); if (action === 'exClean') throw new Error('Dans la démonstration, les exemples restent.'); if (action === 'subHelp') w.noHelp = !p.on; else if (action === 'adShow') w.noShow = !p.on; else if (action === 'mailOn') w.noMail = !p.on; else if (action === 'docAdd') { w.docs.push({ id: newId(), kind: p.kind, at: now, type: 'jpg' }); if (w.ver !== 'ok') w.ver = 'sent'; } else if (action === 'docDel') { w.docs = w.docs.filter(x => x.id !== p.id); if (!w.docs.length && w.ver === 'sent') w.ver = ''; } else Plat.claim(this.plat, w, p, this.user().name, now, newId, this.db); this.keep(); return; }
     const save = { dbs: this.dbs, plat: this.plat }; Object.assign(this, structuredClone(save));
     try {
-      const me = this.user(), r = action === 'netSearch' ? C.Reseau.search(N, this.get, 'moi', p.id, now) : action === 'netAsk' ? C.Reseau.ask(this.plat, N, this.get, 'moi', p.id, p.pick, now, newId()) : action === 'netReply' ? C.Reseau.reply(this.plat, this.get, 'lagune', p.id, p.ok, now, newId) : action === 'botTest' ? { text: C.talk(this.db, 'essai', p.text, now, newId, '') } : C.act(this.db, me, action, p, { now: at || now, id: newId, limit: 0 }); if (p && p.mk && me && me.role === 'client') for (const k of [r.id, r.car]) if (k) Plat.mark(this.plat, this.db, k); if (action === 'settings' && this.row()) Plat.fit(this.plat, this.row(), this.db);
+      const me = this.user(), r = action === 'netSearch' ? C.Reseau.search(N, this.get, 'moi', p.id, now) : action === 'netAsk' ? C.Reseau.ask(this.plat, N, this.get, 'moi', p.id, p.pick, now, newId()) : action === 'netReply' ? C.Reseau.reply(this.plat, this.get, 'lagune', p.id, p.ok, now, newId) : action === 'botTest' ? { text: C.talk(this.db, 'essai', p.text, now, newId, '') } : C.act(this.db, me, action, p, { now: at || now, id: newId, limit: 0 }); if (p && p.mk && me && me.role === 'client') for (const k of [r.id, r.car]) if (k) Plat.mark(this.plat, this.db, k); if (action === 'reviewFlag') Plat.flag(this.plat, this.row(), this.db, r.id, r.text, now, newId); if (action === 'settings' && this.row()) Plat.fit(this.plat, this.row(), this.db);
       this.keep(); return r;
     } catch (e) { Object.assign(this, save); throw e; }
   }
@@ -82,7 +82,7 @@ async function flush() {
 }
 async function call(action, p, q) {
   let r, j; busy(1); try { r = await fetch('api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, p, at: q && q.at, key: q && q.key }) }); j = await r.json(); } catch (e) { throw Object.assign(new Error('Connexion perdue. Vérifiez le réseau puis réessayez.'), { net: true }); } finally { busy(0); }
-  if (!r.ok) throw Object.assign(new Error(j.error || 'Action impossible.'), { code: r.status }); S.st = j.state; S.off = false; return j.result;
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Action impossible.'), { code: r.status, verif: j.verif }); S.st = j.state; S.off = false; return j.result;
 }
 async function api(action, p) {
   if (S.mk && (action === 'book' || action === 'stay')) p = { ...p, mk: 1 };
@@ -92,17 +92,18 @@ async function api(action, p) {
   try { return await call(action, p); } catch (e) { if (e.net && can) return park(action, p); throw e; }
 }
 const toastEl = $('#toast'); let toastT; function toast(m, bad) { const e = toastEl; e.textContent = m; e.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => e.className = '', bad ? 6000 : 3200); const d = $('#dlg'); if (d.open) { if (e.parentNode !== d) d.append(e); } else if (e.parentNode !== document.body) document.body.append(e); }
-async function run(action, p, msg) { try { const r = await api(action, p); if (msg) toast(msg); return r === undefined ? true : r; } catch (e) { toast(e.message, true); return null; } }
+async function run(action, p, msg) { try { const r = await api(action, p); if (msg) toast(msg); return r === undefined ? true : r; } catch (e) { if (e.verif) { if (await Verif.ask(e.verif)) return run(action, p, msg); return null; } toast(e.message, true); return null; } }
 
 /* ---------- Navigation et affichage ---------- */
 function go(view, arg = '') { S.view = view; S.arg = arg; const h = '#' + view + (arg ? '-' + arg : ''); const was = S.shown, d = depth(view) - depth((was || '').split('|')[0]); if (location.hash !== h) location.hash = h; turn(() => { render(); scrollTo(0, 0); if (d < 0 && was) star(document.querySelector(`#app [data-id="${CSS.escape(was.split('|')[1])}"] :is(.pc,.pic),#app .pic:has(+ * + .ft [data-id="${CSS.escape(was.split('|')[1])}"])`)); }, d > 0 ? 'av' : d < 0 ? 'ar' : ''); }
 function fromHash() {
   const h = location.hash.slice(1); if (MKT) { S.view = 'marche'; S.arg = h.replace(/^marche-?/, '') || 'accueil'; return; } if (CONS) { S.view = 'console'; S.arg = h.replace(/^console-?/, '') || 'accueil'; return; } if (!h) { S.view = DEMO ? 'marche' : 'accueil'; S.arg = DEMO ? 'accueil' : ''; return; }
-  const m = /^(reserver|sejour|resa|offre|g|console|marche)-(.+)$/.exec(h); if (m && m[1] === 'g') { S.view = 'g-' + m[2]; S.arg = ''; } else if (m) { S.view = m[1]; S.arg = m[2]; } else { S.view = h; S.arg = ''; }
+  const m = /^(reserver|sejour|question|resa|offre|g|console|marche)-(.+)$/.exec(h); if (m && m[1] === 'g') { S.view = 'g-' + m[2]; S.arg = ''; } else if (m) { S.view = m[1]; S.arg = m[2]; } else { S.view = h; S.arg = ''; }
 }
 function render() {
   if (MKT || S.view === 'marche' && DEMO) return M.render(); if (CONS || S.view === 'console' && DEMO) return K.render(); if (!S.st) return; const act = document.activeElement, id = act && act.id, pos = id && 'selectionStart' in act ? (() => { try { return act.selectionStart; } catch (e) { return null; } })() : null, tb = $('.tabs'), sx = tb ? tb.scrollLeft : 0;
   if (S.view === 'resa') { const b = [...(S.st.bookings || []), ...(S.st.stays || [])].find(x => x.ref === S.arg); if (b && staff()) { S.view = b.homeId ? 'g-residences' : 'g-reservations'; setTimeout(() => openBooking(b.id)); } else S.view = 'locations'; }
+  if (S.view === 'question') { const k = S.arg, h = by(S.st.homes, k); S.view = h ? 'sejour' : 'reserver'; S.calM = S.calM || 0; if (!staff() && !owner()) setTimeout(() => A.askM({ k: h ? 'h' : 'v', id: k }), 60); }
   if (S.view === 'offre') { const k = S.arg; S.view = 'accueil'; S.arg = ''; setTimeout(() => openOffer(k)); }
   let v = V[S.view] ? S.view : 'accueil'; if (v.startsWith('g-') && !staff()) v = 'compte'; if (v === 'proprietaire' && !owner()) v = 'compte'; if (v === 'accueil' && !cars() && mod('homes')) v = 'residences'; S.view = v;
   const fresh = S.key !== v + S.arg; if (fresh) { S.key = v + S.arg; S.step = 1; } S.shown = v + '|' + S.arg; const m = mob(), old = $('#bas .go b'), was = old && old.textContent;
@@ -113,7 +114,7 @@ function render() {
   if (id && !$('#dlg').open) { const e = document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (pos != null) try { e.setSelectionRange(pos, pos); } catch (x) { } } }
 }
 const TABS = [['g-jour', 'Aujourd’hui'], ['g-planning', 'Planning'], ['g-reservations', 'Réservations'], ['g-flotte', 'Flotte'], ['g-residences', 'Résidences'], ['g-registre', 'Registre'], ['g-clients', 'Clients'], ['g-chauffeurs', 'Chauffeurs'], ['g-gps', 'Suivi'], ['g-proprio', 'Propriétaires'], ['g-amendes', 'Amendes'], ['g-messages', 'Messages'], ['g-reseau', 'Secours'], ['g-tarifs', 'Tarifs'], ['g-finances', 'Finances'], ['g-abonnement', 'Mes annonces'], ['g-reglages', 'Réglages']];
-const tabs = () => TABS.filter(t => ({ 'g-planning': cars(), 'g-reservations': cars(), 'g-flotte': cars(), 'g-residences': mod('homes'), 'g-registre': mod('homes'), 'g-gps': cars() && (mod('gps') || mod('ghost')), 'g-chauffeurs': mod('chauffeur') && (cars() || mod('homes')), 'g-proprio': mod('owners'), 'g-amendes': cars() && mod('fines'), 'g-messages': mod('reminders') || mod('voice'), 'g-abonnement': !!S.st.abo, 'g-reseau': cars() && mod('network') && S.st.multi }[t[0]] ?? true) && (admin() || !['g-reglages', 'g-tarifs', 'g-finances', 'g-proprio', 'g-abonnement'].includes(t[0])));
+const tabs = () => simple() ? STABS() : TABS.filter(t => ({ 'g-planning': cars(), 'g-reservations': cars(), 'g-flotte': cars(), 'g-residences': mod('homes'), 'g-registre': mod('homes'), 'g-gps': cars() && (mod('gps') || mod('ghost')), 'g-chauffeurs': mod('chauffeur') && (cars() || mod('homes')), 'g-proprio': mod('owners'), 'g-amendes': cars() && mod('fines'), 'g-messages': mod('reminders') || mod('voice') || mod('messages') || mod('reviews'), 'g-abonnement': !!S.st.abo, 'g-reseau': cars() && mod('network') && S.st.multi }[t[0]] ?? true) && (admin() || !['g-reglages', 'g-tarifs', 'g-finances', 'g-proprio', 'g-abonnement'].includes(t[0])));
 function header() {
   if (S.view === 'vitrine') return header.demo();
   const me = S.st.me, cur = k => S.view === k ? ' aria-current="page"' : '', nb = (k, l) => `<button data-a="go" data-v="${k}"${cur(k)}>${l}</button>`;
@@ -178,7 +179,7 @@ function calendar(v) {
   } return `<div class="cals">${out.join('')}</div>`;
 }
 V.reserver = () => {
-  const v = by(S.st.vehicles, S.arg); if (!v) return V.catalogue(); const q = S.q, s = S.st.settings, qr = okDates() ? price(v) : null, ok = okDates() && free(v), me = S.st.me, n = qr ? qr.days : 1, w = S.who, rv = S.st.reviews.filter(r => r.vehicleId === v.id);
+  const v = by(S.st.vehicles, S.arg); if (!v) return V.catalogue(); const q = S.q, s = S.st.settings, qr = okDates() ? price(v) : null, ok = okDates() && free(v), me = S.st.me, n = qr ? qr.days : 1, w = S.who;
   if (me && !staff() && !w.name) Object.assign(w, { name: me.name, phone: me.phone, birth: me.birth || '', email: me.email || '' });
   const drv = v.driverOnly || (mod('chauffeur') && q.driver);
   return `<section class="band"><button class="lnk" data-a="go" data-v="catalogue">Tous les véhicules</button><div class="book" style="margin-top:8px"><form data-form="book" novalidate><h1 style="font-size:clamp(28px,4vw,42px)">${vname(v)}</h1><p class="mute">${v.year}, ${spec(v)}, ${v.bags} bagages${stars(v) ? ', ' + stars(v) : ''}</p>${(v.photos || []).length > 1 ? `<div data-s="1" class="pic hp" style="margin:14px 0 6px"><div class="gal">${v.photos.map(p => `<img src="${safeImg(p)}" alt="${vname(v)}">`).join('')}</div></div>` : `<div data-s="1" class="pic" style="max-width:560px;margin:14px 0 6px">${Dessin.car(v)}</div>`}${adBar(v.id, v.brand + ' ' + v.model)}<p data-s="1" class="desc" style="margin-bottom:28px">${esc(v.features.join(', '))}. ${v.kmDay} km par jour inclus, puis ${money(v.kmPrice)} le km. Conducteur de ${v.minAge} ans minimum.</p>
@@ -192,7 +193,7 @@ ${S.st.options.length ? `<fieldset data-s="2" style="gap:0"><legend>Options</leg
 <aside class="sum" data-s="3"><h3>Votre location</h3><p class="sm mute">${okDates() ? `${dLong(S.s.from)}, ${ag(S.s.fromAg)}<br>${dLong(S.s.to)}, ${ag(mod('oneway') ? S.s.toAg : S.s.fromAg)}` : ''}</p>${qr ? qr.lines.map(l => `<div class="ln"><span>${esc(l.label)}</span><span>${money(l.amount)}</span></div>`).join('') : ''}
 ${mod('promos') ? `<div class="row end" style="flex-wrap:nowrap">${fld('Code promo', 'promo', S.code, 'text', 'data-i="code" autocomplete="off"')}<button type="button" class="sec" data-a="promo">Appliquer</button></div>${S.codeMsg ? `<p class="note ${S.codeMsg.bad ? 'bad' : 'ok'}">${esc(S.codeMsg.t)}</p>` : ''}` : ''}${mod('loyalty') && me && !staff() && me.points > 0 ? ck(`Utiliser mes ${me.points} points`, 'pts', q.usePoints, 'data-r="q.usePoints"') : ''}
 ${qr ? `<div class="ln tot"><span>Total</span><span>${money(qr.total)}</span></div><p class="sm mute">Taxes incluses (${money(qr.tax)}). ${qr.km} km compris. ${qr.deposit ? 'Caution de ' + money(qr.deposit) + (qr.trust ? `, réduite de ${qr.trust.pct} % grâce à ${qr.trust.n} retour${qr.trust.n > 1 ? 's' : ''} sans problème,` : '') + ' rendue au retour.' : 'Aucune caution.'} Acompte de ${money(qr.down)} pour confirmer.</p>` : ''}<button data-a="book" ${ok ? '' : 'disabled'}>${me ? 'Réserver' : 'Se connecter et réserver'}</button><p class="sm mute">Annulation gratuite jusqu’à ${s.cancelFull} h avant le départ.</p></aside></div>
-${rv.length ? `<h2 style="margin-top:36px">Avis des clients</h2>${rv.map(r => `<div class="li"><div><b>${r.note} sur 5, ${esc(r.name)}</b><br>${esc(r.text)}</div><small class="mute">${dFull(r.at)}</small></div>`).join('')}` : ''}</section>`;
+${revBox('v', v.id)}</section>`;
 };
 
 /* ---------- Mes locations ---------- */

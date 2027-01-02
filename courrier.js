@@ -40,5 +40,13 @@ module.exports = ({ E, P, save, BASE, Core }) => {
       }
     }
   }
-  return { on, send, admin, flush, watch, snap, post, pending: () => Q.length };
+  /* Questions avant réservation : un message au loueur, puis un au client quand il reçoit sa réponse. */
+  const snapQ = T => Object.fromEntries((T.db.asks || []).map(a => [a.id, a.msgs.length]));
+  function watchQ(T) {
+    const old = T.snapQ, now = snapQ(T); T.snapQ = now; if (!on || !old) return;
+    for (const a of T.db.asks) { if (!(now[a.id] > (old[a.id] || 0))) continue; const m = a.msgs.at(-1), k = a.id + m.role, u = T.db.users.find(v => v.id === a.userId) || {}, co = T.row.name; if (Date.now() - (last.get(k) || 0) < 6e5) continue; last.set(k, Date.now());
+      if (m.role === 'client') { if (!T.row.noMail) for (const to of pros(T)) send({ to, subject: `Question sur ${a.title}`, lines: [`${a.name} vous demande :`, m.text.slice(0, 400)], link: `${BASE}/l/${T.slug}/#g-messages`, button: 'Répondre', foot: `Vous recevez ce message car votre espace ${brand()} est ouvert. Réglage dans Mes annonces.` }); }
+      else send({ to: u.email, name: u.name, subject: `${co} vous a répondu`, lines: [`Au sujet de ${a.title} :`, m.text.slice(0, 400)], link: `${BASE}/l/${T.slug}/#questions`, button: 'Lire et répondre', foot: `Envoyé par ${brand()} pour ${co}.` }); }
+  }
+  return { watchQ, snapQ, on, send, admin, flush, watch, snap, post, pending: () => Q.length };
 };
